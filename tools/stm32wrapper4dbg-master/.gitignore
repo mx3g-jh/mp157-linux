@@ -1,0 +1,36 @@
+# 编译生成的可执行文件
+stm32wrapper4dbg
+
+# 中间文件
+wrapper_stm32mp15x.elf
+wrapper_stm32mp15x.bin
+wrapper_stm32mp15x.inc
+
+# CMake 生成的文件
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+*.cmake
+
+# 构建目录
+build/
+_build/
+.build/
+
+# IDE 相关文件
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# 其他临时文件
+*.o
+*.a
+*.so
+*.dylib
+*.dll
+
+# CMake 生成的脚本
+generate_wrapper_inc.cmake
