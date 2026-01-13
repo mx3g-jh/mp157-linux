@@ -1,0 +1,28 @@
+# Build outputs
+build/
+
+# Temporary files
+*.tmp
+*.log
+*.bak
+*~
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Development artifacts
+*.o
+*.a
+*.so
+*.dylib
+*.dll
+*.elf
+*.bin
+*.map
