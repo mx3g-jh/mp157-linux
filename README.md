@@ -14,11 +14,21 @@ mp157-linux/
 │   ├── .gitignore                # 构建产物忽略规则
 │   └── tf-a-stm32mp-2.2.r1/       # TF-A 源码 (STM32MP 2.2.1)
 ├── tools/
-│   └── stm32wrapper4dbg-master/   # STM32 调试包装工具
-│       ├── CMakeLists.txt         # CMake 构建配置
-│       ├── build/                 # 构建目录
-│       ├── .gitignore            # 忽略构建文件
-│       └── ...                    # 工具源码和文档
+│   ├── stm32wrapper4dbg-master/   # STM32 调试包装工具
+│   │   ├── CMakeLists.txt         # CMake 构建配置
+│   │   ├── build/                 # 构建目录
+│   │   ├── .gitignore            # 忽略构建文件
+│   │   └── ...                    # 工具源码和文档
+│   ├── flashlayout/               # 闪存布局配置
+│   │   ├── README.md             # 布局格式详解
+│   │   ├── atk_emmc-*.tsv        # EMMC 布局配置
+│   │   ├── atk_sdcard-*.tsv      # SD 卡布局配置
+│   │   └── tf-a.tsv              # TF-A 专用布局
+│   ├── scripts/                  # 工具脚本
+│   │   ├── create_emmc_from_flashlayout.sh
+│   │   └── create_sdcard_from_flashlayout.sh
+│   └── uboot/
+│       └── u-boot.stm32          # U-Boot 二进制文件
 ├── GIT_ADD_README.md             # Git 提交规范指南
 └── README.md                     # 本文件
 ```
@@ -130,6 +140,68 @@ stm32wrapper4dbg -s tf-a.bin -d debug-tf-a.bin
 - 支持 JTAG 和 SWD 调试接口
 - 安全的调试模式（仅开发环境使用）
 
+## 💾 Flash Layout 工具
+
+### 概述
+
+项目提供了完整的闪存布局配置工具，用于将构建好的固件部署到 EMMC 或 SD 卡：
+
+```bash
+# 查看可用的配置
+ls tools/flashlayout/
+
+# 查看具体配置内容
+cat tools/flashlayout/atk_emmc-stm32mp157d-atk-qt.tsv
+```
+
+### 支持的布局
+
+| 配置类型 | 文件名 | 适用设备 | 特性 |
+|----------|--------|----------|------|
+| **EMMC** | `atk_emmc-stm32mp157d-atk-qt.tsv` | EMMC (mmc1) | 引导分区 + 系统分区 |
+| **SD卡** | `atk_sdcard-stm32mp157d-atk-qt.tsv` | SD卡 (mmc0) | 完整分区布局 |
+| **TF-A** | `tf-a.tsv` | EMMC (mmc1) | TF-A 专用部署 |
+
+### 自动镜像创建
+
+使用提供的脚本自动创建可引导的镜像：
+
+```bash
+# 创建 EMMC 镜像
+./tools/scripts/create_emmc_from_flashlayout.sh
+
+# 创建 SD 卡镜像
+./tools/scripts/create_sdcard_from_flashlayout.sh
+```
+
+### 布局文件格式
+
+Flash Layout 文件采用 TSV 格式，详细语法请参考：
+- [`tools/flashlayout/README.md`](tools/flashlayout/README.md)
+
+**典型布局包含**:
+- TF-A 固件（主分区 + 备份分区）
+- U-Boot 引导加载器
+- Linux 内核分区
+- 根文件系统分区
+
+### 部署流程
+
+1. **构建固件**: 使用 `./build.sh -b` 构建所有组件
+2. **选择布局**: 根据目标设备选择合适的 `.tsv` 文件
+3. **创建镜像**: 运行相应的创建脚本
+4. **烧录设备**: 使用 STM32CubeProgrammer 等工具烧录
+
+### 文件依赖
+
+布局文件引用的二进制文件需要位于正确位置：
+```
+tools/
+├── flashlayout/*.tsv    # 布局配置文件
+├── tf-a/*.stm32         # TF-A 固件
+└── uboot/u-boot.stm32   # U-Boot 固件
+```
+
 ## 📁 输出文件
 
 构建完成后会在 `alientek_tf-a/build/<config>/` 目录生成：
@@ -180,6 +252,7 @@ export TF_A_CONFIG="trusted"
 ## 📚 文档和规范
 
 - **[Git 提交规范](GIT_ADD_README.md)** - 项目代码提交规范
+- **[Flash Layout 详解](tools/flashlayout/README.md)** - 闪存布局配置详解
 - **构建脚本帮助**: `./alientek_tf-a/build.sh -h`
 - **工具手册**: `tools/stm32wrapper4dbg-master/README.md`
 
