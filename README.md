@@ -171,35 +171,41 @@ make distclean
 项目提供了专门的烧录脚本，支持多种烧录模式：
 
 ```bash
-# 烧录可信固件 (推荐生产环境)
-./flash.sh -t
+# 步骤1: 先烧录 TF-A (可信版本)
+./flash.sh --tfa-only
 
-# 烧录串口启动固件 (开发环境)
-./flash.sh -s
+# 步骤2: 重新上电开发板，然后烧录 U-Boot
+./flash.sh --uboot-only
 
-# 烧录调试版本固件
-./flash.sh -t -d
-
-# 使用闪存布局文件烧录 (完整系统)
+# 或者使用布局文件一次性烧录 (仅用于完整系统)
 ./flash.sh -l
 
-# 查看所有选项
-./flash.sh -h
+# 其他选项
+./flash.sh -t -d        # 烧录调试版本 TF-A
+./flash.sh -s --dry-run # 预览串口启动固件烧录命令
+./flash.sh -h           # 查看所有选项
 ```
+
+**重要**: 由于 STM32MP157 DFU 模式的限制，TF-A 和 U-Boot 必须分两步烧录。
 
 ### 手动烧录命令
 
 如果需要手动控制烧录过程：
 
 ```bash
-# 1. 烧录 TF-A (可信版本)
+# 步骤1: 烧录 TF-A (可信版本)
 STM32_Programmer_CLI -c port=usb1 -w build/tf-a-stm32mp157d-atk-trusted.stm32 0x0 -v
 
-# 2. 烧录 U-Boot
+# 步骤2: 断开USB连接，重新上电开发板 (BOOT0=1, BOOT1=1)
+# 等待设备重新进入USB DFU模式
+
+# 步骤3: 烧录 U-Boot
 STM32_Programmer_CLI -c port=usb1 -w build/u-boot.stm32 0x00080000 -v
 
-# 3. 使用闪存布局 (推荐)
-STM32_Programmer_CLI -c port=usb1 -flashlayout build/tf-a.tsv -v
+# 或者使用分步分区烧录
+STM32_Programmer_CLI -c port=usb1 -d build/tf-a-stm32mp157d-atk-trusted.stm32 0x01 -v
+# 重新上电后...
+STM32_Programmer_CLI -c port=usb1 -d build/u-boot.stm32 0x03 -v
 ```
 
 ### 烧录模式说明
