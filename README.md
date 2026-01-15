@@ -13,6 +13,14 @@ mp157-linux/
 │   ├── Makefile.sdk              # TF-A SDK 构建配置
 │   ├── .gitignore                # 构建产物忽略规则
 │   └── tf-a-stm32mp-2.2.r1/       # TF-A 源码 (STM32MP 2.2.1)
+├── linux/
+│   └── alientek_linux/            # Linux 内核源码和构建环境
+│       ├── stm32mp157d_atk.sh     # STM32MP157 ATK 构建脚本
+│       ├── Makefile              # Linux 内核构建配置
+│       ├── arch/                 # 架构相关代码
+│       ├── drivers/              # 设备驱动
+│       ├── fs/                   # 文件系统
+│       └── ...                   # Linux 内核完整源码
 ├── tools/
 │   ├── stm32wrapper4dbg-master/   # STM32 调试包装工具
 │   │   ├── CMakeLists.txt         # CMake 构建配置
@@ -137,6 +145,30 @@ make distclean
 ```
 
 **注意**: U-Boot 构建脚本会自动处理 dtc 编译问题，无需手动干预。
+
+### Linux 内核构建
+
+进入 Linux 内核构建目录：
+```bash
+cd linux/alientek_linux
+```
+
+#### 使用便捷脚本构建
+```bash
+# 完整构建流程 (推荐)
+./stm32mp157d_atk.sh
+
+# 或者手动执行各步骤:
+make ARCH=arm CROSS_COMPILE=arm-none-linux-gnueabihf- distclean
+make ARCH=arm CROSS_COMPILE=arm-none-linux-gnueabihf- stm32mp1_atk_defconfig
+make ARCH=arm CROSS_COMPILE=arm-none-linux-gnueabihf- menuconfig  # 可选: 自定义配置
+make ARCH=arm CROSS_COMPILE=arm-none-linux-gnueabihf- uImage dtbs LOADADDR=0XC2000040 -j16
+```
+
+#### 输出文件
+构建完成后会在以下位置生成：
+- `arch/arm/boot/uImage` - Linux 内核镜像
+- `arch/arm/boot/dts/stm32mp157d-atk.dtb` - 设备树二进制文件
 
 ### 完整构建流程
 

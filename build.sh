@@ -11,6 +11,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOOLS_DIR="${SCRIPT_DIR}/tools/stm32wrapper4dbg-master"
 TF_A_DIR="${SCRIPT_DIR}/alientek_tf-a"
 UBOOT_DIR="${SCRIPT_DIR}/uboot/alientek_uboot"
+LINUX_DIR="${SCRIPT_DIR}/linux/alientek_linux"
 BUILD_OUTPUT_DIR="${SCRIPT_DIR}/build"
 
 # Build options
@@ -171,6 +172,39 @@ build_uboot() {
     return 0
 }
 
+# Function to build Linux kernel
+build_linux() {
+    print_component "Linux Kernel (linux/alientek_linux)"
+
+    if ! prompt_user "Linux Kernel" "构建"; then
+        print_info "跳过 Linux Kernel 构建"
+        return 0
+    fi
+
+    if [ ! -d "$LINUX_DIR" ]; then
+        print_error "Linux directory not found: $LINUX_DIR"
+        return 1
+    fi
+
+    print_step "Building Linux kernel..."
+    cd "$LINUX_DIR"
+
+    # Use the build script if available
+    if [ -f "./stm32mp157d_atk.sh" ]; then
+        print_info "Using Linux build script..."
+        chmod +x ./stm32mp157d_atk.sh
+        ./stm32mp157d_atk.sh
+    else
+        print_info "Using manual Linux build..."
+        make ARCH=arm CROSS_COMPILE=arm-none-linux-gnueabihf- distclean
+        make ARCH=arm CROSS_COMPILE=arm-none-linux-gnueabihf- stm32mp1_atk_defconfig
+        make ARCH=arm CROSS_COMPILE=arm-none-linux-gnueabihf- uImage dtbs LOADADDR=0XC2000040 -j${JOBS}
+    fi
+
+    print_info "Linux kernel built successfully!"
+    return 0
+}
+
 # Function to clean all builds
 clean_all() {
     print_step "Cleaning all build artifacts..."
@@ -217,6 +251,16 @@ clean_all() {
         fi
     fi
 
+    # Clean Linux
+    if [ -d "$LINUX_DIR" ]; then
+        print_component "Linux Kernel (linux/alientek_linux)"
+        if prompt_user "Linux Kernel" "清理"; then
+            cd "$LINUX_DIR"
+            make ARCH=arm CROSS_COMPILE=arm-none-linux-gnueabihf- distclean
+            print_info "Linux directory cleaned."
+        fi
+    fi
+
     # Clean output directory
     if [ -d "$BUILD_OUTPUT_DIR" ]; then
         print_component "Build Output Directory (./build)"
@@ -237,6 +281,7 @@ build_all() {
     build_tools
     build_tf_a
     build_uboot
+    build_linux
 
     print_info "Full build process completed!"
 }
@@ -306,6 +351,32 @@ collect_outputs() {
         print_info "Copied u-boot.stm32"
     fi
 
+    # Copy Linux kernel files
+    if [ -d "$LINUX_DIR" ]; then
+        print_component "Linux Kernel Files"
+        # Copy uImage if it exists
+        if [ -f "${LINUX_DIR}/arch/arm/boot/uImage" ]; then
+            cp "${LINUX_DIR}/arch/arm/boot/uImage" "$BUILD_OUTPUT_DIR/"
+            print_info "Copied uImage (Linux kernel)"
+        else
+            print_warning "uImage not found in Linux build directory"
+        fi
+
+        # Copy device tree if it exists
+        if [ -f "${LINUX_DIR}/arch/arm/boot/dts/stm32mp157d-atk.dtb" ]; then
+            cp "${LINUX_DIR}/arch/arm/boot/dts/stm32mp157d-atk.dtb" "$BUILD_OUTPUT_DIR/"
+            print_info "Copied stm32mp157d-atk.dtb (device tree)"
+        elif ls "${LINUX_DIR}/arch/arm/boot/dts/"stm32mp157*.dtb >/dev/null 2>&1; then
+            # Copy any stm32mp157 dtb files
+            cp "${LINUX_DIR}/arch/arm/boot/dts/"stm32mp157*.dtb "$BUILD_OUTPUT_DIR/" 2>/dev/null
+            print_info "Copied STM32MP157 device tree files"
+        else
+            print_warning "STM32MP157 device tree files not found"
+        fi
+    else
+        print_warning "Linux directory not found: $LINUX_DIR"
+    fi
+
     # Copy Flash Layout files
     FLASHLAYOUT_DIR="${SCRIPT_DIR}/tools/flashlayout"
     if [ -d "$FLASHLAYOUT_DIR" ]; then
@@ -351,6 +422,7 @@ usage() {
     echo "  1. STM32 Wrapper Tool (tools/stm32wrapper4dbg-master)"
     echo "  2. TF-A Firmware (alientek_tf-a)"
     echo "  3. U-Boot (uboot/alientek_uboot)"
+    echo "  4. Linux Kernel (linux/alientek_linux)"
     echo ""
     echo "Examples:"
     echo "  $0 -a           # Build all components with prompts"
@@ -364,6 +436,8 @@ usage() {
     echo "  - tf-a-stm32mp157d-atk-serialboot.stm32"
     echo "  - debug-tf-a-stm32mp157d-atk-trusted.stm32 (if exists)"
     echo "  - u-boot.stm32"
+    echo "  - uImage (Linux kernel)"
+    echo "  - stm32mp157d-atk.dtb (device tree)"
     echo "  - tf-a.tsv (flash layout configuration)"
     echo "  - tools/stm32wrapper4dbg"
     echo ""
