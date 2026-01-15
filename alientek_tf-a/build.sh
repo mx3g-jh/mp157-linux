@@ -10,6 +10,10 @@ TF_A_DIR="${SCRIPT_DIR}/tf-a-stm32mp-2.2.r1"
 TOOLS_DIR="${SCRIPT_DIR}/../tools"
 WRAPPER_TOOL="${TOOLS_DIR}/stm32wrapper4dbg-master/build/stm32wrapper4dbg"
 
+# Build options
+JOBS=${JOBS:-20}  # Default to 20 parallel jobs
+export MAKEFLAGS="-j${JOBS}"
+
 # Colors for output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -83,12 +87,14 @@ usage() {
     echo "Options:"
     echo "  -b, --build    Build TF-A binaries"
     echo "  -c, --clean    Clean build directories"
+    echo "  -j, --jobs N   Number of parallel jobs (default: 20)"
     echo "  -h, --help     Show this help message"
     echo ""
     echo "Examples:"
     echo "  $0 -b          # Build TF-A"
+    echo "  $0 -b -j20     # Build with 20 parallel jobs"
     echo "  $0 -c          # Clean build"
-    echo "  $0 -c -b       # Clean and build"
+    echo "  $0 -c -b -j8   # Clean and build with 8 jobs"
     echo ""
 }
 
@@ -105,6 +111,27 @@ while [[ $# -gt 0 ]]; do
         -c|--clean)
             CLEAN=true
             shift
+            ;;
+        -j|--jobs)
+            if [[ -n "$2" && "$2" =~ ^[0-9]+$ ]]; then
+                JOBS="$2"
+                export MAKEFLAGS="-j${JOBS}"
+                shift 2
+            else
+                print_error "Option -j requires a numeric argument"
+                exit 1
+            fi
+            ;;
+        -j*)
+            # Handle -jN format
+            JOBS="${1#-j}"
+            if [[ "$JOBS" =~ ^[0-9]+$ ]]; then
+                export MAKEFLAGS="-j${JOBS}"
+                shift
+            else
+                print_error "Invalid -j option: $1"
+                exit 1
+            fi
             ;;
         -h|--help)
             usage

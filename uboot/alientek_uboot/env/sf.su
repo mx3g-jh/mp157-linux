@@ -1,0 +1,3 @@
+sf.c:40:12:setup_flash_device	24	static
+sf.c:73:12:env_sf_save	8232	static
+sf.c:153:12:env_sf_load	24	static

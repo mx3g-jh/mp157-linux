@@ -12,6 +12,10 @@ TOOLS_DIR="${SCRIPT_DIR}/tools/stm32wrapper4dbg-master"
 TF_A_DIR="${SCRIPT_DIR}/alientek_tf-a"
 BUILD_OUTPUT_DIR="${SCRIPT_DIR}/build"
 
+# Build options
+JOBS=${JOBS:-20}  # Default to 20 parallel jobs
+export MAKEFLAGS="-j${JOBS}"
+
 # Colors for output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -184,12 +188,14 @@ usage() {
     echo "  -b, --build     Build both tools and TF-A (default)"
     echo "  -c, --clean     Clean all build artifacts"
     echo "  -o, --collect   Collect build outputs to build/ directory"
+    echo "  -j, --jobs N    Number of parallel jobs (default: 20)"
     echo "  -h, --help      Show this help message"
     echo ""
     echo "Examples:"
     echo "  $0 -b           # Build everything (tools + TF-A)"
-    echo "  $0 -t           # Build tools only"
-    echo "  $0 -a           # Build TF-A only"
+    echo "  $0 -b -j20      # Build with 20 parallel jobs"
+    echo "  $0 -t -j$(nproc) # Build tools using all CPU cores"
+    echo "  $0 -a -j8       # Build TF-A with 8 parallel jobs"
     echo "  $0 -c           # Clean all"
     echo "  $0 -b -o        # Build everything and collect outputs"
     echo ""
@@ -235,6 +241,27 @@ while [[ $# -gt 0 ]]; do
         -o|--collect)
             COLLECT=true
             shift
+            ;;
+        -j|--jobs)
+            if [[ -n "$2" && "$2" =~ ^[0-9]+$ ]]; then
+                JOBS="$2"
+                export MAKEFLAGS="-j${JOBS}"
+                shift 2
+            else
+                print_error "Option -j requires a numeric argument"
+                exit 1
+            fi
+            ;;
+        -j*)
+            # Handle -jN format
+            JOBS="${1#-j}"
+            if [[ "$JOBS" =~ ^[0-9]+$ ]]; then
+                export MAKEFLAGS="-j${JOBS}"
+                shift
+            else
+                print_error "Invalid -j option: $1"
+                exit 1
+            fi
             ;;
         -h|--help)
             usage

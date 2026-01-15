@@ -1,0 +1,7 @@
+uuid.c:60:5:uuid_str_valid	16	static
+uuid.c:105:5:uuid_guid_get_bin	32	static
+uuid.c:124:5:uuid_guid_get_str	24	static
+uuid.c:146:5:uuid_str_to_bin	48	static
+uuid.c:197:6:uuid_bin_to_str	64	static
+uuid.c:243:6:gen_rand_uuid	40	static
+uuid.c:273:6:gen_rand_uuid_str	32	static

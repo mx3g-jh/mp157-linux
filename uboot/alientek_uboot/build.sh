@@ -8,6 +8,10 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 UBOOT_DIR="${SCRIPT_DIR}"
 
+# Build options
+JOBS=${JOBS:-20}  # Default to 20 parallel jobs
+export MAKEFLAGS="-j${JOBS}"
+
 # Colors for output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -132,11 +136,14 @@ usage() {
     echo "  -b, --build     Build U-Boot"
     echo "  -f, --full      Full rebuild (clean + config + build)"
     echo "  -s, --status    Show build status"
+    echo "  -j, --jobs N    Number of parallel jobs (default: 20)"
     echo "  -h, --help      Show this help message"
     echo ""
     echo "Examples:"
     echo "  $0 -f           # Full rebuild"
+    echo "  $0 -f -j20      # Full rebuild with 20 parallel jobs"
     echo "  $0 -c -m -b     # Clean, configure, then build"
+    echo "  $0 -b -j$(nproc) # Build using all CPU cores"
     echo "  $0 -s           # Show current build status"
     echo ""
     echo "Default device tree: stm32mp157d-atk"
@@ -178,6 +185,27 @@ while [[ $# -gt 0 ]]; do
         -s|--status)
             STATUS=true
             shift
+            ;;
+        -j|--jobs)
+            if [[ -n "$2" && "$2" =~ ^[0-9]+$ ]]; then
+                JOBS="$2"
+                export MAKEFLAGS="-j${JOBS}"
+                shift 2
+            else
+                print_error "Option -j requires a numeric argument"
+                exit 1
+            fi
+            ;;
+        -j*)
+            # Handle -jN format
+            JOBS="${1#-j}"
+            if [[ "$JOBS" =~ ^[0-9]+$ ]]; then
+                export MAKEFLAGS="-j${JOBS}"
+                shift
+            else
+                print_error "Invalid -j option: $1"
+                exit 1
+            fi
             ;;
         -h|--help)
             usage

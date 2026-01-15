@@ -1,0 +1,1 @@
+cmd_drivers/mtd/built-in.o :=  arm-none-linux-gnueabihf-ld.bfd   -r -o drivers/mtd/built-in.o drivers/mtd/mtd.o drivers/mtd/nand/built-in.o drivers/mtd/onenand/built-in.o drivers/mtd/spi/built-in.o drivers/mtd/ubi/built-in.o 

@@ -69,8 +69,17 @@ cd alientek_tf-a
 
 #### 使用便捷脚本构建
 ```bash
-# 构建 TF-A
+# 构建 TF-A (使用默认并行任务数)
 ./build.sh -b
+
+# 使用默认并行任务数 (20)
+./build.sh -b
+
+# 指定其他并行任务数
+./build.sh -b -j8
+
+# 使用所有 CPU 核心
+./build.sh -b -j$(nproc)
 
 # 清理后重新构建
 ./build.sh -c -b
@@ -99,6 +108,9 @@ cd uboot/alientek_uboot
 ```bash
 # 完整重建（推荐）
 ./build.sh -f
+
+# 使用 20 个并行任务重建
+./build.sh -f -j20
 
 # 分别执行
 ./build.sh -c    # 清理
