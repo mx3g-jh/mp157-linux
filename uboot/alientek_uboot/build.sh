@@ -60,6 +60,12 @@ configure_uboot() {
 build_uboot() {
     print_step "Building U-Boot..."
 
+    # Ensure configuration exists before building
+    if [ ! -f ".config" ]; then
+        print_info "No configuration found, configuring U-Boot first..."
+        configure_uboot
+    fi
+
     # Set DTC to use system dtc to avoid compilation issues
     export DTC=/usr/bin/dtc
 
