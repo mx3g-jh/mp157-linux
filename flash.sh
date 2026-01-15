@@ -1,137 +1,221 @@
 #!/bin/bash
 
-# STM32MP157 Device Check and Flash Script
-# 支持多个flash layout文件
-
-set -e
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BUILD_DIR="${SCRIPT_DIR}/build"
-
-# 默认使用基本的flash layout
+# 默认配置
 FLASH_LAYOUT_FILE="tf-a.tsv"
+FLASH_LAYOUT_DESC="基础配置 (TF-A + U-Boot)"
+USB_PORT="usb1"
 
 # 解析命令行参数
 while [[ $# -gt 0 ]]; do
     case $1 in
+        -b)
+            if [[ "$2" == "1" ]]; then
+                FLASH_LAYOUT_FILE="tf-a.tsv"
+                FLASH_LAYOUT_DESC="基础配置 (TF-A + U-Boot)"
+                shift 2
+            elif [[ "$2" == "2" ]]; then
+                FLASH_LAYOUT_FILE="tf-a-with-FileSystem.tsv"
+                FLASH_LAYOUT_DESC="完整配置 (TF-A + U-Boot + 文件系统)"
+                shift 2
+            else
+                echo "错误: -b 参数必须是 1 或 2"
+                echo "  -b 1: 基础配置 (tf-a.tsv)"
+                echo "  -b 2: 完整配置 (tf-a-with-FileSystem.tsv)"
+                exit 1
+            fi
+            ;;
+        -p)
+            USB_PORT="$2"
+            shift 2
+            ;;
+        -l)
+            echo "列出USB设备:"
+            echo "执行命令: STM32_Programmer_CLI -l usb"
+            echo
+            STM32_Programmer_CLI -l usb
+            exit 0
+            ;;
         --with-fs|--filesystem)
             FLASH_LAYOUT_FILE="tf-a-with-FileSystem.tsv"
+            FLASH_LAYOUT_DESC="完整配置 (TF-A + U-Boot + 文件系统)"
             shift
             ;;
         --basic)
             FLASH_LAYOUT_FILE="tf-a.tsv"
+            FLASH_LAYOUT_DESC="基础配置 (TF-A + U-Boot)"
             shift
             ;;
         -h|--help)
-            echo "Usage: $0 [OPTIONS]"
+            echo "STM32MP157 烧录脚本"
+            echo "用法: $0 [选项]"
             echo ""
-            echo "Options:"
-            echo "  --basic          Use basic flash layout (TF-A + U-Boot only) [default]"
-            echo "  --with-fs        Use complete flash layout (includes filesystem)"
-            echo "  --filesystem     Same as --with-fs"
-            echo "  -h, --help       Show this help"
+            echo "选项:"
+            echo "  -l               列出USB设备"
+            echo "  -b 1             基础配置 (默认)"
+            echo "  -b 2             完整配置 (含文件系统)"
+            echo "  -p <port>        USB端口 (默认: usb1)"
             echo ""
-            echo "Available flash layouts:"
-            echo "  tf-a.tsv                    - Basic: TF-A + U-Boot (6 partitions)"
-            echo "  tf-a-with-FileSystem.tsv    - Complete: + bootfs + rootfs (8 partitions)"
+            echo "示例:"
+            echo "  $0               # 默认烧录"
+            echo "  $0 -b 2          # 完整配置"
+            echo "  $0 -p usb2       # 指定端口"
+            echo "  $0 -l            # 列出设备"
             exit 0
             ;;
         *)
-            echo "Unknown option: $1"
-            echo "Use -h or --help for usage information"
+            echo "未知选项: $1"
+            echo "使用 -h 或 --help 查看帮助信息"
             exit 1
             ;;
     esac
 done
 
-echo "=== STM32MP157 设备检测和烧录脚本 ==="
-echo "使用的 Flash Layout: $FLASH_LAYOUT_FILE"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BUILD_DIR="${SCRIPT_DIR}/build"
+
+echo "STM32MP157 烧录脚本"
+echo "=================================="
+
+# 步骤1: 列出USB设备
+echo "步骤1: 检查USB设备连接"
+echo "执行命令: STM32_Programmer_CLI -l usb"
 echo
 
-# 检查flash layout文件是否存在
+STM32_Programmer_CLI -l usb 2>/dev/null
+
+echo
+echo "=================================="
+
+# 显示选择的配置
+echo "选择的配置: $FLASH_LAYOUT_DESC"
+echo "Flash Layout 文件: $FLASH_LAYOUT_FILE"
+echo "USB端口: $USB_PORT"
+echo
+
+# 检查flash layout文件
 FLASH_LAYOUT_PATH="${BUILD_DIR}/${FLASH_LAYOUT_FILE}"
 if [ ! -f "$FLASH_LAYOUT_PATH" ]; then
-    echo "❌ 错误: Flash layout文件不存在: $FLASH_LAYOUT_PATH"
-    echo "请先运行 ./build.sh -a 进行构建"
+    echo "错误: Flash layout 文件不存在: $FLASH_LAYOUT_PATH"
+    echo "请先运行 ./build.sh -a 进行编译构建"
     exit 1
 fi
 
-echo "📄 Flash Layout 内容 ($FLASH_LAYOUT_FILE):"
+echo "Flash Layout 文件内容:"
 cat "$FLASH_LAYOUT_PATH"
 echo
 
-# 显示文件信息
-if [ "$FLASH_LAYOUT_FILE" = "tf-a.tsv" ]; then
-    echo "📋 此配置包含 (6个分区):"
-    echo "  ✅ 0x01: TF-A (serialboot) - USB DFU"
-    echo "  ✅ 0x03: U-Boot - USB DFU"
-    echo "  ✅ 0x04: TF-A (trusted) - eMMC boot1"
-    echo "  ✅ 0x05: TF-A (trusted) - eMMC boot2"
-    echo "  ✅ 0x06: U-Boot - eMMC 主分区"
-elif [ "$FLASH_LAYOUT_FILE" = "tf-a-with-FileSystem.tsv" ]; then
-    echo "📋 此配置包含 (8个分区):"
-    echo "  ✅ 0x01: TF-A (serialboot) - USB DFU"
-    echo "  ✅ 0x03: U-Boot - USB DFU"
-    echo "  ✅ 0x04: TF-A (trusted) - eMMC boot1"
-    echo "  ✅ 0x05: TF-A (trusted) - eMMC boot2"
-    echo "  ✅ 0x06: U-Boot - eMMC 主分区"
-    echo "  ✅ 0x21: Boot FS - eMMC"
-    echo "  ✅ 0x22: Root FS - eMMC"
-fi
-echo
-
-# 命令1: 列出USB设备
-echo "🔍 步骤1: 检查USB设备连接"
-echo "STM32_Programmer_CLI -l usb"
-echo
-
-STM32_Programmer_CLI -l usb
-
-echo
-echo "========================================"
-echo
-
-# 命令2: 写入flash layout文件
-echo "🔥 步骤2: 执行Flash Layout烧录"
-echo "STM32_Programmer_CLI -c port=usb1 -w ${FLASH_LAYOUT_PATH}"
-echo
-
-read -p "确认开始烧录？(按Enter继续，Ctrl+C取消) "
-
-STM32_Programmer_CLI -c port=usb1 -w "$FLASH_LAYOUT_PATH"
-
-echo
-echo "========================================"
-echo "🎉 Flash Layout 自动烧录完成！"
-echo
-
-if [ "$FLASH_LAYOUT_FILE" = "tf-a.tsv" ]; then
-    echo "📋 已烧录的分区 (基础配置):"
-    echo "✅ 0x01: TF-A (serialboot) - USB DFU引导"
-    echo "✅ 0x03: U-Boot - USB DFU引导"
-    echo "✅ 0x04: TF-A (trusted) - eMMC boot1"
-    echo "✅ 0x05: TF-A (trusted) - eMMC boot2"
-    echo "✅ 0x06: U-Boot - eMMC 主分区"
-    echo
-    echo "💡 此配置只包含引导文件，不包含Linux文件系统"
-elif [ "$FLASH_LAYOUT_FILE" = "tf-a-with-FileSystem.tsv" ]; then
-    echo "📋 已烧录的分区 (完整配置):"
-    echo "✅ 0x01: TF-A (serialboot) - USB DFU引导"
-    echo "✅ 0x03: U-Boot - USB DFU引导"
-    echo "✅ 0x04: TF-A (trusted) - eMMC boot1"
-    echo "✅ 0x05: TF-A (trusted) - eMMC boot2"
-    echo "✅ 0x06: U-Boot - eMMC 主分区"
-    echo "✅ 0x21: Boot FS - Linux引导文件系统"
-    echo "✅ 0x22: Root FS - Linux根文件系统"
-    echo
-    echo "💡 此配置包含完整的Linux系统"
-fi
-
-echo "🔄 下一步操作:"
-echo "1. 设置 BOOT0=0, BOOT1=0 (切换到正常启动模式)"
-echo "2. 重新上电开发板"
-if [ "$FLASH_LAYOUT_FILE" = "tf-a.tsv" ]; then
-    echo "3. 系统将从TF-A + U-Boot启动 (需要额外安装Linux文件系统)"
+# 检查需要的二进制文件
+echo "检查所需的固件文件..."
+echo "- TF-A 文件: build/tf-a-stm32mp157d-atk-serialboot.stm32"
+if [ -f "${BUILD_DIR}/tf-a-stm32mp157d-atk-serialboot.stm32" ]; then
+    TF_A_SIZE=$(stat -c%s "${BUILD_DIR}/tf-a-stm32mp157d-atk-serialboot.stm32" 2>/dev/null || echo "未知")
+    echo "  状态: 存在 (大小: ${TF_A_SIZE} 字节)"
 else
-    echo "3. 系统将完整启动Linux"
+    echo "  状态: 不存在"
+    exit 1
+fi
+
+echo "- U-Boot 文件: build/u-boot.stm32"
+if [ -f "${BUILD_DIR}/u-boot.stm32" ]; then
+    UBOOT_SIZE=$(stat -c%s "${BUILD_DIR}/u-boot.stm32" 2>/dev/null || echo "未知")
+    echo "  状态: 存在 (大小: ${UBOOT_SIZE} 字节)"
+else
+    echo "  状态: 不存在"
+    exit 1
+fi
+echo
+
+# 根据选择的flash layout文件显示相应的分区信息
+if [ "$FLASH_LAYOUT_FILE" = "tf-a.tsv" ]; then
+    echo "将要执行的烧录操作 (基础配置):"
+    echo "- 分区 0x01: TF-A (用于USB DFU引导)"
+    echo "- 分区 0x03: U-Boot (用于USB DFU引导)"
+    echo "- 分区 0x04: TF-A (用于eMMC boot1)"
+    echo "- 分区 0x05: TF-A (用于eMMC boot2)"
+    echo "- 分区 0x06: U-Boot (用于eMMC主分区)"
+elif [ "$FLASH_LAYOUT_FILE" = "tf-a-with-FileSystem.tsv" ]; then
+    echo "将要执行的烧录操作 (完整配置):"
+    echo "- 分区 0x01: TF-A (用于USB DFU引导)"
+    echo "- 分区 0x03: U-Boot (用于USB DFU引导)"
+    echo "- 分区 0x04: TF-A (用于eMMC boot1)"
+    echo "- 分区 0x05: TF-A (用于eMMC boot2)"
+    echo "- 分区 0x06: U-Boot (用于eMMC主分区)"
+    echo "- 分区 0x21: Boot 文件系统"
+    echo "- 分区 0x22: Root 文件系统"
+fi
+echo
+
+# 检查设备连接状态
+if ! STM32_Programmer_CLI -l usb 2>/dev/null | grep -q "Total number of available STM32 device"; then
+    echo
+    echo "警告: 无法检测USB设备，请确认:"
+    echo "- 开发板已连接到电脑"
+    echo "- 开发板处于USB DFU模式 (BOOT0=1, BOOT1=1)"
+    echo "- USB线缆连接正常"
+    echo
+    read -p "是否继续？(按Enter继续，或Ctrl+C取消): "
+fi
+echo
+
+# 烧录
+echo "=================================="
+echo "步骤2: 开始烧录固件"
+echo "执行命令: STM32_Programmer_CLI -c port=$USB_PORT -w $FLASH_LAYOUT_FILE"
+echo
+echo "注意: 这个过程可能需要几秒钟时间，请耐心等待..."
+echo
+
+read -p "确认开始烧录？(按Enter继续，或Ctrl+C取消): "
+
+echo
+echo "开始执行烧录命令..."
+echo "=================================="
+
+STM32_Programmer_CLI -c port="$USB_PORT" -w "$FLASH_LAYOUT_PATH"
+
+BURN_RESULT=$?
+
+echo
+echo "=================================="
+
+if [ $BURN_RESULT -eq 0 ]; then
+    echo "烧录结果: 成功!"
+    echo
+    echo "已烧录的文件:"
+    echo "- TF-A (Trusted Firmware-A): 用于安全引导"
+    echo "- U-Boot: 引导加载器"
+    echo
+    echo "烧录到的分区:"
+    echo "- USB DFU分区 (0x01, 0x03): 用于USB引导"
+    echo "- eMMC分区 (0x04, 0x05, 0x06): 用于存储设备引导"
+    echo
+    echo "=================================="
+    echo "下一步操作:"
+    echo "1. 设置跳线帽:"
+    echo "   - BOOT0 = 0 (从主闪存启动)"
+    echo "   - BOOT1 = 0 (正常启动模式)"
+    echo
+    echo "2. 重新上电开发板:"
+    echo "   - 断开USB连接"
+    echo "   - 重新连接电源"
+    echo
+    echo "3. 观察启动过程:"
+    echo "   - 系统将从TF-A开始启动"
+    echo "   - 然后加载U-Boot"
+    echo "   - U-Boot将尝试加载Linux内核"
+    echo
+    echo "4. 如果启动失败:"
+    echo "   - 检查串口输出信息"
+    echo "   - 确认BOOT跳线设置正确"
+    echo "   - 验证固件文件完整性"
+else
+    echo "烧录结果: 失败!"
+    echo "错误码: $BURN_RESULT"
+    echo
+    echo "可能的解决方案:"
+    echo "1. 检查USB连接是否正常"
+    echo "2. 确认开发板处于DFU模式"
+    echo "3. 验证固件文件是否存在且完整"
+    echo "4. 尝试重新运行脚本"
+    exit 1
 fi
