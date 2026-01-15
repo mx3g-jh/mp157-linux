@@ -29,6 +29,11 @@ mp157-linux/
 │   │   └── create_sdcard_from_flashlayout.sh
 │   └── uboot/
 │       └── u-boot.stm32          # U-Boot 二进制文件
+├── uboot/
+│   └── alientek_uboot/           # U-Boot 源码和构建脚本
+│       ├── build.sh              # 便捷构建脚本
+│       ├── .config               # 默认配置
+│       └── ...                   # U-Boot 源码
 ├── GIT_ADD_README.md             # Git 提交规范指南
 └── README.md                     # 本文件
 ```
@@ -82,6 +87,44 @@ make -f ../Makefile.sdk all
 # 清理构建文件
 make -f ../Makefile.sdk clean
 ```
+
+### U-Boot 构建
+
+进入 U-Boot 构建目录：
+```bash
+cd uboot/alientek_uboot
+```
+
+#### 使用便捷脚本构建
+```bash
+# 完整重建（推荐）
+./build.sh -f
+
+# 分别执行
+./build.sh -c    # 清理
+./build.sh -m    # 配置
+./build.sh -b    # 构建
+
+# 查看构建状态
+./build.sh -s
+
+# 查看帮助
+./build.sh -h
+```
+
+#### 手动构建
+```bash
+# 配置 U-Boot
+make ARCH=arm CROSS_COMPILE=arm-none-linux-gnueabihf- stm32mp157d_atk_defconfig
+
+# 构建 U-Boot
+make V=1 ARCH=arm CROSS_COMPILE=arm-none-linux-gnueabihf- DEVICE_TREE=stm32mp157d-atk all
+
+# 清理构建
+make distclean
+```
+
+**注意**: U-Boot 构建脚本会自动处理 dtc 编译问题，无需手动干预。
 
 ## 🛠️ 主要组件
 
