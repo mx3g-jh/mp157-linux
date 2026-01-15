@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # STM32MP157 Linux Development Environment Build Script
-# Usage: ./build.sh [-t] [-a] [-b] [-c] [-h]
+# Usage: ./build.sh [-a] [-c] [-b] [-m] [-j N] [-h]
 
 set -e
 
@@ -10,17 +10,21 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Component directories
 TOOLS_DIR="${SCRIPT_DIR}/tools/stm32wrapper4dbg-master"
 TF_A_DIR="${SCRIPT_DIR}/alientek_tf-a"
+UBOOT_DIR="${SCRIPT_DIR}/uboot/alientek_uboot"
 BUILD_OUTPUT_DIR="${SCRIPT_DIR}/build"
 
 # Build options
 JOBS=${JOBS:-20}  # Default to 20 parallel jobs
 export MAKEFLAGS="-j${JOBS}"
+NON_INTERACTIVE=false
 
 # Colors for output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
+PURPLE='\033[0;35m'
+CYAN='\033[0;36m'
 NC='\033[0m' # No Color
 
 # Function to print colored output
@@ -40,20 +44,55 @@ print_step() {
     echo -e "${BLUE}[STEP]${NC} $1"
 }
 
+print_component() {
+    echo -e "${PURPLE}[COMPONENT]${NC} $1"
+}
+
+print_question() {
+    echo -e "${CYAN}[QUESTION]${NC} $1"
+}
+
 # Function to check if command exists
 command_exists() {
     command -v "$1" >/dev/null 2>&1
 }
 
+# Function to prompt user for confirmation
+prompt_user() {
+    local component="$1"
+    local action="$2"
+
+    if [ "$NON_INTERACTIVE" = "true" ]; then
+        return 0
+    fi
+
+    print_question "是否要${action} ${component}? [Y/n]"
+    read -r response
+    case $response in
+        [Nn][Oo]|[Nn])
+            return 1
+            ;;
+        *)
+            return 0
+            ;;
+    esac
+}
+
 # Function to build STM32 wrapper tool
 build_tools() {
-    print_step "Building STM32 wrapper debugging tool..."
+    print_component "STM32 Wrapper Tool (tools/stm32wrapper4dbg-master)"
+
+    if ! prompt_user "STM32 Wrapper Tool" "构建"; then
+        print_info "跳过 STM32 Wrapper Tool 构建"
+        return 0
+    fi
 
     if [ ! -d "$TOOLS_DIR" ]; then
         print_error "Tools directory not found: $TOOLS_DIR"
-        exit 1
+        return 1
     fi
 
+    print_step "Building STM32 wrapper debugging tool..."
     cd "$TOOLS_DIR"
 
     # Check if CMake is available, otherwise use make
@@ -69,17 +108,24 @@ build_tools() {
     fi
 
     print_info "STM32 wrapper tool built successfully!"
+    return 0
 }
 
 # Function to build TF-A
 build_tf_a() {
-    print_step "Building TF-A firmware..."
+    print_component "TF-A Firmware (alientek_tf-a)"
+
+    if ! prompt_user "TF-A Firmware" "构建"; then
+        print_info "跳过 TF-A Firmware 构建"
+        return 0
+    fi
 
     if [ ! -d "$TF_A_DIR" ]; then
         print_error "TF-A directory not found: $TF_A_DIR"
-        exit 1
+        return 1
     fi
 
+    print_step "Building TF-A firmware..."
     cd "$TF_A_DIR"
 
     # Use the build.sh script in tf-a directory
@@ -92,6 +138,37 @@ build_tf_a() {
     fi
 
     print_info "TF-A built successfully!"
+    return 0
+}
+
+# Function to build U-Boot
+build_uboot() {
+    print_component "U-Boot (uboot/alientek_uboot)"
+
+    if ! prompt_user "U-Boot" "构建"; then
+        print_info "跳过 U-Boot 构建"
+        return 0
+    fi
+
+    if [ ! -d "$UBOOT_DIR" ]; then
+        print_error "U-Boot directory not found: $UBOOT_DIR"
+        return 1
+    fi
+
+    print_step "Building U-Boot..."
+    cd "$UBOOT_DIR"
+
+    # Use the build.sh script in uboot directory
+    if [ -f "./build.sh" ]; then
+        print_info "Using U-Boot build script..."
+        ./build.sh -b
+    else
+        print_info "Using Makefile directly..."
+        make ARCH=arm CROSS_COMPILE=arm-none-linux-gnueabihf- DEVICE_TREE=stm32mp157d-atk all
+    fi
+
+    print_info "U-Boot built successfully!"
+    return 0
 }
 
 # Function to clean all builds
@@ -100,33 +177,68 @@ clean_all() {
 
     # Clean tools
     if [ -d "$TOOLS_DIR" ]; then
-        cd "$TOOLS_DIR"
-        if [ -d "build" ]; then
-            rm -rf build
+        print_component "STM32 Wrapper Tool (tools/stm32wrapper4dbg-master)"
+        if prompt_user "STM32 Wrapper Tool" "清理"; then
+            cd "$TOOLS_DIR"
+            if [ -d "build" ]; then
+                rm -rf build
+            fi
+            # Also clean legacy make artifacts
+            make clean 2>/dev/null || true
+            print_info "Tools directory cleaned."
         fi
-        # Also clean legacy make artifacts
-        make clean 2>/dev/null || true
-        print_info "Tools directory cleaned."
     fi
 
     # Clean TF-A
     if [ -d "$TF_A_DIR" ]; then
-        cd "$TF_A_DIR"
-        if [ -f "./build.sh" ]; then
-            ./build.sh -c
-        else
-            make -f ../Makefile.sdk clean
+        print_component "TF-A Firmware (alientek_tf-a)"
+        if prompt_user "TF-A Firmware" "清理"; then
+            cd "$TF_A_DIR"
+            if [ -f "./build.sh" ]; then
+                ./build.sh -c
+            else
+                make -f ../Makefile.sdk clean
+            fi
+            print_info "TF-A directory cleaned."
         fi
-        print_info "TF-A directory cleaned."
+    fi
+
+    # Clean U-Boot
+    if [ -d "$UBOOT_DIR" ]; then
+        print_component "U-Boot (uboot/alientek_uboot)"
+        if prompt_user "U-Boot" "清理"; then
+            cd "$UBOOT_DIR"
+            if [ -f "./build.sh" ]; then
+                ./build.sh -c
+            else
+                make distclean
+            fi
+            print_info "U-Boot directory cleaned."
+        fi
     fi
 
     # Clean output directory
     if [ -d "$BUILD_OUTPUT_DIR" ]; then
-        rm -rf "$BUILD_OUTPUT_DIR"
-        print_info "Output build directory cleaned."
+        print_component "Build Output Directory (./build)"
+        if prompt_user "Build Output Directory" "清理"; then
+            rm -rf "$BUILD_OUTPUT_DIR"
+            print_info "Output build directory cleaned."
+        fi
     fi
 
     print_info "All cleaning completed!"
+}
+
+# Function to build all components
+build_all() {
+    print_info "Starting full build process..."
+
+    # Build components in order
+    build_tools
+    build_tf_a
+    build_uboot
+
+    print_info "Full build process completed!"
 }
 
 # Function to collect build outputs
@@ -140,6 +252,7 @@ collect_outputs() {
     TF_A_BUILD_DIR="${TF_A_DIR}/build/trusted"
 
     if [ -d "$TF_A_BUILD_DIR" ]; then
+        print_component "TF-A Files"
         # Copy specified files
         if [ -f "${TF_A_BUILD_DIR}/tf-a-stm32mp157d-atk-trusted.stm32" ]; then
             cp "${TF_A_BUILD_DIR}/tf-a-stm32mp157d-atk-trusted.stm32" "$BUILD_OUTPUT_DIR/"
@@ -161,12 +274,19 @@ collect_outputs() {
             print_info "Copied debug-tf-a-stm32mp157d-atk-trusted.stm32"
         fi
     else
-        print_error "TF-A build directory not found: $TF_A_BUILD_DIR"
-        exit 1
+        print_warning "TF-A build directory not found: $TF_A_BUILD_DIR"
+    fi
+
+    # Copy U-Boot files
+    if [ -f "${UBOOT_DIR}/u-boot.stm32" ]; then
+        print_component "U-Boot Files"
+        cp "${UBOOT_DIR}/u-boot.stm32" "$BUILD_OUTPUT_DIR/"
+        print_info "Copied u-boot.stm32"
     fi
 
     # Copy tools if built
     if [ -f "${TOOLS_DIR}/build/stm32wrapper4dbg" ]; then
+        print_component "Tool Files"
         mkdir -p "${BUILD_OUTPUT_DIR}/tools"
         cp "${TOOLS_DIR}/build/stm32wrapper4dbg" "${BUILD_OUTPUT_DIR}/tools/"
         print_info "Copied stm32wrapper4dbg tool"
@@ -183,26 +303,29 @@ usage() {
     echo "Usage: $0 [OPTIONS]"
     echo ""
     echo "Options:"
-    echo "  -t, --tools     Build STM32 wrapper debugging tool only"
-    echo "  -a, --tf-a      Build TF-A firmware only"
-    echo "  -b, --build     Build both tools and TF-A (default)"
-    echo "  -c, --clean     Clean all build artifacts"
-    echo "  -o, --collect   Collect build outputs to build/ directory"
+    echo "  -a, --all       Build all components (tools + TF-A + U-Boot)"
+    echo "  -c, --clean     Clean all build artifacts (interactive)"
+    echo "  -b, --build     Build all components (same as -a)"
+    echo "  -m, --menu      Interactive menu mode (default)"
     echo "  -j, --jobs N    Number of parallel jobs (default: 20)"
     echo "  -h, --help      Show this help message"
     echo ""
+    echo "Build Order:"
+    echo "  1. STM32 Wrapper Tool (tools/stm32wrapper4dbg-master)"
+    echo "  2. TF-A Firmware (alientek_tf-a)"
+    echo "  3. U-Boot (uboot/alientek_uboot)"
+    echo ""
     echo "Examples:"
-    echo "  $0 -b           # Build everything (tools + TF-A)"
-    echo "  $0 -b -j20      # Build with 20 parallel jobs"
-    echo "  $0 -t -j$(nproc) # Build tools using all CPU cores"
-    echo "  $0 -a -j8       # Build TF-A with 8 parallel jobs"
-    echo "  $0 -c           # Clean all"
-    echo "  $0 -b -o        # Build everything and collect outputs"
+    echo "  $0 -a           # Build all components with prompts"
+    echo "  $0 -a -j16      # Build all with 16 parallel jobs"
+    echo "  $0 -c           # Clean all components (interactive)"
+    echo "  $0 -m           # Start interactive menu mode"
     echo ""
     echo "Output files will be collected to ./build/ directory:"
     echo "  - tf-a-stm32mp157d-atk-trusted.stm32"
     echo "  - tf-a-stm32mp157d-atk.stm32"
     echo "  - debug-tf-a-stm32mp157d-atk-trusted.stm32 (if exists)"
+    echo "  - u-boot.stm32"
     echo "  - tools/stm32wrapper4dbg"
     echo ""
 }
@@ -210,6 +333,7 @@ usage() {
 # Parse command line arguments
 BUILD_TOOLS=false
 BUILD_TF_A=false
+BUILD_UBOOT=false
 CLEAN=false
 COLLECT=false
 
@@ -221,25 +345,24 @@ fi
 
 while [[ $# -gt 0 ]]; do
     case $1 in
-        -t|--tools)
-            BUILD_TOOLS=true
-            shift
-            ;;
-        -a|--tf-a)
-            BUILD_TF_A=true
-            shift
-            ;;
-        -b|--build)
+        -a|--all)
             BUILD_TOOLS=true
             BUILD_TF_A=true
+            BUILD_UBOOT=true
             shift
             ;;
         -c|--clean)
             CLEAN=true
             shift
             ;;
-        -o|--collect)
-            COLLECT=true
+        -b|--build)
+            BUILD_TOOLS=true
+            BUILD_TF_A=true
+            BUILD_UBOOT=true
+            shift
+            ;;
+        -m|--menu)
+            # Interactive menu mode (default behavior)
             shift
             ;;
         -j|--jobs)
@@ -281,15 +404,27 @@ if [[ "$CLEAN" == "true" ]]; then
     exit 0
 fi
 
-if [[ "$BUILD_TOOLS" == "true" ]]; then
+if [[ "$BUILD_TOOLS" == "true" && "$BUILD_TF_A" == "true" && "$BUILD_UBOOT" == "true" ]]; then
+    # Full build mode - build all components in order
+    print_info "Starting full build process (tools + TF-A + U-Boot)..."
     build_tools
-fi
-
-if [[ "$BUILD_TF_A" == "true" ]]; then
     build_tf_a
-fi
-
-if [[ "$COLLECT" == "true" ]] || [[ "$BUILD_TOOLS" == "true" && "$BUILD_TF_A" == "true" ]]; then
+    build_uboot
+    collect_outputs
+elif [[ "$BUILD_TOOLS" == "true" ]]; then
+    # Individual component builds
+    build_tools
+    collect_outputs
+elif [[ "$BUILD_TF_A" == "true" ]]; then
+    build_tf_a
+    collect_outputs
+elif [[ "$BUILD_UBOOT" == "true" ]]; then
+    build_uboot
+    collect_outputs
+else
+    # Default interactive mode
+    print_info "Starting interactive build mode..."
+    build_all
     collect_outputs
 fi
 
