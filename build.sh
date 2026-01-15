@@ -278,7 +278,7 @@ collect_outputs() {
         print_warning "TF-A trusted build directory not found: $TF_A_BUILD_DIR_TRUSTED"
     fi
 
-    # Copy pre-built TF-A serialboot from flashlayout (not from build output)
+        # Copy pre-built TF-A serialboot from flashlayout (not from build output)
     print_component "Pre-built TF-A Serialboot Files"
     FLASHLAYOUT_DIR="${SCRIPT_DIR}/tools/flashlayout"
     if [ -f "${FLASHLAYOUT_DIR}/tf-a-stm32mp157d-atk-serialboot.stm32" ]; then
@@ -287,6 +287,17 @@ collect_outputs() {
     else
         print_warning "tf-a-stm32mp157d-atk-serialboot.stm32 not found in flashlayout directory"
     fi
+
+        # Copy flash layout files
+        if [ -f "${FLASHLAYOUT_DIR}/tf-a.tsv" ]; then
+            cp "${FLASHLAYOUT_DIR}/tf-a.tsv" "$BUILD_OUTPUT_DIR/"
+            print_info "Copied tf-a.tsv (basic flash layout)"
+        fi
+
+        if [ -f "${FLASHLAYOUT_DIR}/tf-a-with-FileSystem.tsv" ]; then
+            cp "${FLASHLAYOUT_DIR}/tf-a-with-FileSystem.tsv" "$BUILD_OUTPUT_DIR/"
+            print_info "Copied tf-a-with-FileSystem.tsv (complete flash layout)"
+        fi
 
     # Copy U-Boot files
     if [ -f "${UBOOT_DIR}/u-boot.stm32" ]; then
