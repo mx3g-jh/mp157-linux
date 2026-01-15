@@ -411,9 +411,10 @@ usage() {
     echo "Usage: $0 [OPTIONS]"
     echo ""
     echo "Options:"
-    echo "  -a, --all       Build all components (tools + TF-A + U-Boot)"
+    echo "  -a, --all       Build all components (tools + TF-A + U-Boot + Linux)"
     echo "  -c, --clean     Clean all build artifacts (interactive)"
     echo "  -b, --build     Build all components (same as -a)"
+    echo "  -l, --linux     Build only Linux kernel"
     echo "  -m, --menu      Interactive menu mode (default)"
     echo "  -j, --jobs N    Number of parallel jobs (default: 20)"
     echo "  -h, --help      Show this help message"
@@ -427,6 +428,7 @@ usage() {
     echo "Examples:"
     echo "  $0 -a           # Build all components with prompts"
     echo "  $0 -a -j16      # Build all with 16 parallel jobs"
+    echo "  $0 -l           # Build only Linux kernel"
     echo "  $0 -c           # Clean all components (interactive)"
     echo "  $0 -m           # Start interactive menu mode"
     echo ""
@@ -447,6 +449,7 @@ usage() {
 BUILD_TOOLS=false
 BUILD_TF_A=false
 BUILD_UBOOT=false
+BUILD_LINUX=false
 CLEAN=false
 COLLECT=false
 
@@ -462,6 +465,7 @@ while [[ $# -gt 0 ]]; do
             BUILD_TOOLS=true
             BUILD_TF_A=true
             BUILD_UBOOT=true
+            BUILD_LINUX=true
             shift
             ;;
         -c|--clean)
@@ -472,6 +476,11 @@ while [[ $# -gt 0 ]]; do
             BUILD_TOOLS=true
             BUILD_TF_A=true
             BUILD_UBOOT=true
+            BUILD_LINUX=true
+            shift
+            ;;
+        -l|--linux)
+            BUILD_LINUX=true
             shift
             ;;
         -m|--menu)
@@ -517,9 +526,17 @@ if [[ "$CLEAN" == "true" ]]; then
     exit 0
 fi
 
-if [[ "$BUILD_TOOLS" == "true" && "$BUILD_TF_A" == "true" && "$BUILD_UBOOT" == "true" ]]; then
+if [[ "$BUILD_TOOLS" == "true" && "$BUILD_TF_A" == "true" && "$BUILD_UBOOT" == "true" && "$BUILD_LINUX" == "true" ]]; then
     # Full build mode - build all components in order
-    print_info "Starting full build process (tools + TF-A + U-Boot)..."
+    print_info "Starting full build process (tools + TF-A + U-Boot + Linux)..."
+    build_tools
+    build_tf_a
+    build_uboot
+    build_linux
+    collect_outputs
+elif [[ "$BUILD_TOOLS" == "true" && "$BUILD_TF_A" == "true" && "$BUILD_UBOOT" == "true" ]]; then
+    # Build tools, TF-A, and U-Boot
+    print_info "Starting build process (tools + TF-A + U-Boot)..."
     build_tools
     build_tf_a
     build_uboot
@@ -533,6 +550,9 @@ elif [[ "$BUILD_TF_A" == "true" ]]; then
     collect_outputs
 elif [[ "$BUILD_UBOOT" == "true" ]]; then
     build_uboot
+    collect_outputs
+elif [[ "$BUILD_LINUX" == "true" ]]; then
+    build_linux
     collect_outputs
 else
     # Default interactive mode
