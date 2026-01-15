@@ -1,0 +1,82 @@
+# U-Boot Build Artifacts
+u-boot
+u-boot.bin
+u-boot.lds
+u-boot.map
+u-boot.srec
+u-boot.sym
+u-boot.dtb
+u-boot-dtb.bin
+u-boot-nodtb.bin
+u-boot.stm32
+u-boot.stm32.log
+
+# Configuration files
+.config
+.config.old
+include/config/
+include/generated/
+include/autoconf.mk
+include/autoconf.mk.dep
+
+# Build directories
+arch/*/lib/asm-offsets.s
+lib/asm-offsets.s
+
+# Temporary files
+*.tmp
+*.tmp.*
+.tmp_*
+.tmp
+.tmp_quiet_recordmcount
+
+# Scripts and tools
+scripts/dtc/dtc
+scripts/kconfig/conf
+scripts/kconfig/mconf
+scripts/kconfig/nconf
+scripts/kconfig/qconf
+
+# Generated lexer/parser files
+scripts/dtc/dtc-lexer.lex.c
+scripts/dtc/dtc-parser.tab.c
+scripts/dtc/dtc-parser.tab.h
+
+# Object files
+*.o
+*.a
+*.so
+*.ko
+
+# Dependency files
+*.d
+*.dep
+
+# Backup files
+*~
+*.bak
+*.orig
+*.rej
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Build logs
+*.log
+build.log
+
+# Custom build files
+Makefile.build
