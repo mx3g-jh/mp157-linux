@@ -249,32 +249,46 @@ collect_outputs() {
     mkdir -p "$BUILD_OUTPUT_DIR"
 
     # Copy TF-A files
-    TF_A_BUILD_DIR="${TF_A_DIR}/build/trusted"
+    TF_A_BUILD_DIR_TRUSTED="${TF_A_DIR}/build/trusted"
+    TF_A_BUILD_DIR_SERIALBOOT="${TF_A_DIR}/build/serialboot"
 
-    if [ -d "$TF_A_BUILD_DIR" ]; then
-        print_component "TF-A Files"
+    if [ -d "$TF_A_BUILD_DIR_TRUSTED" ]; then
+        print_component "TF-A Trusted Files"
         # Copy specified files
-        if [ -f "${TF_A_BUILD_DIR}/tf-a-stm32mp157d-atk-trusted.stm32" ]; then
-            cp "${TF_A_BUILD_DIR}/tf-a-stm32mp157d-atk-trusted.stm32" "$BUILD_OUTPUT_DIR/"
+        if [ -f "${TF_A_BUILD_DIR_TRUSTED}/tf-a-stm32mp157d-atk-trusted.stm32" ]; then
+            cp "${TF_A_BUILD_DIR_TRUSTED}/tf-a-stm32mp157d-atk-trusted.stm32" "$BUILD_OUTPUT_DIR/"
             print_info "Copied tf-a-stm32mp157d-atk-trusted.stm32"
         else
             print_warning "tf-a-stm32mp157d-atk-trusted.stm32 not found"
         fi
 
-        if [ -f "${TF_A_BUILD_DIR}/tf-a-stm32mp157d-atk.stm32" ]; then
-            cp "${TF_A_BUILD_DIR}/tf-a-stm32mp157d-atk.stm32" "$BUILD_OUTPUT_DIR/"
+        if [ -f "${TF_A_BUILD_DIR_TRUSTED}/tf-a-stm32mp157d-atk.stm32" ]; then
+            cp "${TF_A_BUILD_DIR_TRUSTED}/tf-a-stm32mp157d-atk.stm32" "$BUILD_OUTPUT_DIR/"
             print_info "Copied tf-a-stm32mp157d-atk.stm32"
         else
             print_warning "tf-a-stm32mp157d-atk.stm32 not found"
         fi
 
         # Copy debug versions if they exist
-        if [ -f "${TF_A_BUILD_DIR}/debug-tf-a-stm32mp157d-atk-trusted.stm32" ]; then
-            cp "${TF_A_BUILD_DIR}/debug-tf-a-stm32mp157d-atk-trusted.stm32" "$BUILD_OUTPUT_DIR/"
+        if [ -f "${TF_A_BUILD_DIR_TRUSTED}/debug-tf-a-stm32mp157d-atk-trusted.stm32" ]; then
+            cp "${TF_A_BUILD_DIR_TRUSTED}/debug-tf-a-stm32mp157d-atk-trusted.stm32" "$BUILD_OUTPUT_DIR/"
             print_info "Copied debug-tf-a-stm32mp157d-atk-trusted.stm32"
         fi
     else
-        print_warning "TF-A build directory not found: $TF_A_BUILD_DIR"
+        print_warning "TF-A trusted build directory not found: $TF_A_BUILD_DIR_TRUSTED"
+    fi
+
+    # Copy TF-A serialboot files
+    if [ -d "$TF_A_BUILD_DIR_SERIALBOOT" ]; then
+        print_component "TF-A Serialboot Files"
+        if [ -f "${TF_A_BUILD_DIR_SERIALBOOT}/tf-a-stm32mp157d-atk-serialboot.stm32" ]; then
+            cp "${TF_A_BUILD_DIR_SERIALBOOT}/tf-a-stm32mp157d-atk-serialboot.stm32" "$BUILD_OUTPUT_DIR/"
+            print_info "Copied tf-a-stm32mp157d-atk-serialboot.stm32"
+        else
+            print_warning "tf-a-stm32mp157d-atk-serialboot.stm32 not found"
+        fi
+    else
+        print_warning "TF-A serialboot build directory not found: $TF_A_BUILD_DIR_SERIALBOOT"
     fi
 
     # Copy U-Boot files
@@ -282,6 +296,20 @@ collect_outputs() {
         print_component "U-Boot Files"
         cp "${UBOOT_DIR}/u-boot.stm32" "$BUILD_OUTPUT_DIR/"
         print_info "Copied u-boot.stm32"
+    fi
+
+    # Copy Flash Layout files
+    FLASHLAYOUT_DIR="${SCRIPT_DIR}/tools/flashlayout"
+    if [ -d "$FLASHLAYOUT_DIR" ]; then
+        print_component "Flash Layout Files"
+        if [ -f "${FLASHLAYOUT_DIR}/tf-a.tsv" ]; then
+            cp "${FLASHLAYOUT_DIR}/tf-a.tsv" "$BUILD_OUTPUT_DIR/"
+            print_info "Copied tf-a.tsv flash layout"
+        else
+            print_warning "tf-a.tsv flash layout not found"
+        fi
+    else
+        print_warning "Flash layout directory not found: $FLASHLAYOUT_DIR"
     fi
 
     # Copy tools if built
@@ -324,8 +352,10 @@ usage() {
     echo "Output files will be collected to ./build/ directory:"
     echo "  - tf-a-stm32mp157d-atk-trusted.stm32"
     echo "  - tf-a-stm32mp157d-atk.stm32"
+    echo "  - tf-a-stm32mp157d-atk-serialboot.stm32"
     echo "  - debug-tf-a-stm32mp157d-atk-trusted.stm32 (if exists)"
     echo "  - u-boot.stm32"
+    echo "  - tf-a.tsv (flash layout configuration)"
     echo "  - tools/stm32wrapper4dbg"
     echo ""
 }
