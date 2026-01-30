@@ -8,16 +8,26 @@
 
 ```
 mp157-linux/
-├── alientek_tf-a/                 # TF-A (Trusted Firmware-A) 构建环境
-│   ├── build.sh                   # 便捷构建脚本
-│   ├── Makefile.sdk              # TF-A SDK 构建配置
-│   ├── .gitignore                # 构建产物忽略规则
-│   └── tf-a-stm32mp-2.2.r1/       # TF-A 源码 (STM32MP 2.2.1)
+├── tf-a/                          # TF-A (Trusted Firmware-A) 构建环境
+│   ├── alientek_tf-a/             # 正点原子定制 TF-A 构建环境
+│   │   ├── build.sh               # 便捷构建脚本
+│   │   ├── Makefile.sdk           # TF-A SDK 构建配置
+│   │   ├── .gitignore             # 构建产物忽略规则
+│   │   └── tf-a-stm32mp-2.2.r1/   # TF-A 源码 (STM32MP 2.2.1)
+│   └── stm32_tf-a/                # STM32 官方 TF-A 源码
+│       ├── Makefile               # TF-A 主 Makefile
+│       ├── bl1/                   # Boot Loader Stage 1
+│       ├── bl2/                   # Boot Loader Stage 2
+│       ├── bl31/                  # ARM Trusted Firmware A31
+│       ├── bl32/                  # Trusted OS (OP-TEE)
+│       ├── fdts/                  # 设备树源文件
+│       ├── plat/                  # 平台相关代码
+│       └── ...                    # TF-A 完整源码
 ├── linux/
 │   └── alientek_linux/            # Linux 内核源码和构建环境
 │       ├── stm32mp157d_atk.sh     # STM32MP157 ATK 构建脚本
-│       ├── Makefile              # Linux 内核构建配置
-│       ├── arch/                 # 架构相关代码
+│       ├── Makefile               # Linux 内核构建配置
+│       ├── arch/                  # 架构相关代码
 │       ├── drivers/              # 设备驱动
 │       ├── fs/                   # 文件系统
 │       └── ...                   # Linux 内核完整源码
@@ -32,16 +42,16 @@ mp157-linux/
 │   │   ├── atk_emmc-*.tsv        # EMMC 布局配置
 │   │   ├── atk_sdcard-*.tsv      # SD 卡布局配置
 │   │   └── tf-a.tsv              # TF-A 专用布局
-│   ├── scripts/                  # 工具脚本
-│   │   ├── create_emmc_from_flashlayout.sh
-│   │   └── create_sdcard_from_flashlayout.sh
-│   └── uboot/
-│       └── u-boot.stm32          # U-Boot 二进制文件
+│   └── scripts/                  # 工具脚本
+│       ├── create_emmc_from_flashlayout.sh
+│       └── create_sdcard_from_flashlayout.sh
 ├── uboot/
 │   └── alientek_uboot/           # U-Boot 源码和构建脚本
 │       ├── build.sh              # 便捷构建脚本
 │       ├── .config               # 默认配置
 │       └── ...                   # U-Boot 源码
+├── create_bootfs.sh              # SD 卡 boot 分区镜像创建脚本
+├── build.sh                      # 统一构建脚本
 ├── GIT_ADD_README.md             # Git 提交规范指南
 └── README.md                     # 本文件
 ```
@@ -51,7 +61,7 @@ mp157-linux/
 ### 环境要求
 
 - **操作系统**: Linux (推荐 Ubuntu 20.04+)
-- **交叉编译工具链**: ARM GCC (arm-none-eabi-gcc)
+- **交叉编译工具链**: ARM GCC (arm-none-eabi-gcc, arm-none-linux-gnueabihf-gcc)
 - **构建工具**: CMake 3.10+, GNU Make
 - **Git**: 2.0+
 
@@ -72,7 +82,7 @@ mp157-linux/
 
 进入 TF-A 构建目录：
 ```bash
-cd alientek_tf-a
+cd tf-a/alientek_tf-a
 ```
 
 #### 使用便捷脚本构建
@@ -176,17 +186,37 @@ make ARCH=arm CROSS_COMPILE=arm-none-linux-gnueabihf- uImage dtbs LOADADDR=0XC20
 
 ```bash
 # 构建所有组件 (推荐)
-./build.sh -a
-
-# 使用指定并行任务数
-./build.sh -a -j16
+./build.sh -b
 
 # 交互式构建 (逐个确认)
-./build.sh -m
+./build.sh
 
 # 清理所有构建文件
 ./build.sh -c
+
+# 使用指定并行任务数
+./build.sh -b -j16
 ```
+
+### 创建 SD 卡 Boot 分区镜像
+
+构建完成后，可以创建 SD 卡 boot 分区镜像：
+
+```bash
+# 在 build.sh 末尾选择打包
+./build.sh -b
+
+# 或者直接使用脚本
+./create_bootfs.sh
+
+# 指定大小
+./create_bootfs.sh -s 32
+
+# 指定自定义文件
+./create_bootfs.sh -u build/uImage -d build/stm32mp157d-atk.dtb -s 32
+```
+
+**输出**: `build/bootfs.ext4` - SD 卡 boot 分区 ext4 镜像
 
 构建完成后，所有输出文件将自动收集到 `build/` 目录。
 
@@ -287,7 +317,7 @@ STM32_Programmer_CLI -c port=usb1 -d build/u-boot.stm32 0x03 -v
 
 ### 🔒 TF-A (Trusted Firmware-A)
 
-- **位置**: `alientek_tf-a/`
+- **位置**: `tf-a/alientek_tf-a/` (构建环境)
 - **版本**: STM32MP 2.2.1
 - **功能**: ARM Trusted Firmware-A，用于 STM32MP157 的安全启动
 - **配置**:
@@ -386,19 +416,28 @@ Flash Layout 文件采用 TSV 格式，详细语法请参考：
 
 布局文件引用的二进制文件需要位于正确位置：
 ```
-tools/
-├── flashlayout/*.tsv    # 布局配置文件
-├── tf-a/*.stm32         # TF-A 固件
-└── uboot/u-boot.stm32   # U-Boot 固件
+build/
+├── tf-a-stm32mp157d-atk-trusted.stm32
+├── tf-a-stm32mp157d-atk-serialboot.stm32
+├── u-boot.stm32
+├── uImage
+├── stm32mp157d-atk.dtb
+└── bootfs.ext4 (可选)
 ```
 
 ## 📁 输出文件
 
-构建完成后会在 `alientek_tf-a/build/<config>/` 目录生成：
+构建完成后会在 `build/` 目录生成：
 
 ### 二进制文件
-- `tf-a-<device>.stm32` - 标准 TF-A 镜像
-- `debug-tf-a-<device>-<config>.stm32` - 带调试包装的镜像
+- `tf-a-stm32mp157d-atk-trusted.stm32` - 可信 TF-A 镜像
+- `tf-a-stm32mp157d-atk.stm32` - 标准 TF-A 镜像
+- `tf-a-stm32mp157d-atk-serialboot.stm32` - 串口启动 TF-A 镜像
+- `debug-tf-a-stm32mp157d-atk-trusted.stm32` - 带调试包装的镜像
+- `u-boot.stm32` - U-Boot 引导加载器
+- `uImage` - Linux 内核镜像
+- `stm32mp157d-atk.dtb` - 设备树二进制文件
+- `bootfs.ext4` - SD 卡 boot 分区镜像 (可选)
 
 ### ELF 文件 (调试用)
 - `tf-a-bl2-<config>.elf` - BL2 阶段 ELF 文件
@@ -408,7 +447,7 @@ tools/
 
 ### TF-A 构建配置
 
-在 `alientek_tf-a/Makefile.sdk` 中可以修改：
+在 `tf-a/alientek_tf-a/Makefile.sdk` 中可以修改：
 
 ```makefile
 # TF-A 配置选择
@@ -431,6 +470,19 @@ export TFA_DEVICETREE="stm32mp157d-atk"
 export TF_A_CONFIG="trusted"
 ```
 
+### create_bootfs.sh 选项
+
+```bash
+# 默认创建 (20MB)
+./create_bootfs.sh
+
+# 指定大小
+./create_bootfs.sh -s 32
+
+# 指定自定义文件
+./create_bootfs.sh -u /path/uImage -d /path/dtb -s 32
+```
+
 ## 🔐 安全注意事项
 
 ⚠️ **重要**: 带调试包装的镜像仅用于开发环境！
@@ -443,7 +495,7 @@ export TF_A_CONFIG="trusted"
 
 - **[Git 提交规范](GIT_ADD_README.md)** - 项目代码提交规范
 - **[Flash Layout 详解](tools/flashlayout/README.md)** - 闪存布局配置详解
-- **构建脚本帮助**: `./alientek_tf-a/build.sh -h`
+- **构建脚本帮助**: `./tf-a/alientek_tf-a/build.sh -h`
 - **工具手册**: `tools/stm32wrapper4dbg-master/README.md`
 
 ## 🤝 贡献指南
@@ -473,4 +525,4 @@ export TF_A_CONFIG="trusted"
 
 ---
 
-*最后更新: 2025年1月14日*
+*最后更新: 2025年1月31日*
