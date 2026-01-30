@@ -9,7 +9,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Component directories
 TOOLS_DIR="${SCRIPT_DIR}/tools/stm32wrapper4dbg-master"
-TF_A_DIR="${SCRIPT_DIR}/alientek_tf-a"
+TF_A_DIR="${SCRIPT_DIR}/tf-a/alientek_tf-a"
 UBOOT_DIR="${SCRIPT_DIR}/uboot/alientek_uboot"
 LINUX_DIR="${SCRIPT_DIR}/linux/alientek_linux"
 BUILD_OUTPUT_DIR="${SCRIPT_DIR}/build"
@@ -114,7 +114,7 @@ build_tools() {
 
 # Function to build TF-A
 build_tf_a() {
-    print_component "TF-A Firmware (alientek_tf-a)"
+    print_component "TF-A Firmware (tf-a/stm32_tf-a)"
 
     if ! prompt_user "TF-A Firmware" "构建"; then
         print_info "跳过 TF-A Firmware 构建"
@@ -225,7 +225,7 @@ clean_all() {
 
     # Clean TF-A
     if [ -d "$TF_A_DIR" ]; then
-        print_component "TF-A Firmware (alientek_tf-a)"
+        print_component "TF-A Firmware (tf-a/stm32_tf-a)"
         if prompt_user "TF-A Firmware" "清理"; then
             cd "$TF_A_DIR"
             if [ -f "./build.sh" ]; then
@@ -421,7 +421,7 @@ usage() {
     echo ""
     echo "Build Order:"
     echo "  1. STM32 Wrapper Tool (tools/stm32wrapper4dbg-master)"
-    echo "  2. TF-A Firmware (alientek_tf-a)"
+    echo "  2. TF-A Firmware (tf-a/stm32_tf-a)"
     echo "  3. U-Boot (uboot/alientek_uboot)"
     echo "  4. Linux Kernel (linux/alientek_linux)"
     echo ""
@@ -542,8 +542,7 @@ if [[ "$BUILD_TOOLS" == "true" && "$BUILD_TF_A" == "true" && "$BUILD_UBOOT" == "
         UIMAGE="$BUILD_OUTPUT_DIR/uImage"
         DTB="$BUILD_OUTPUT_DIR/stm32mp157d-atk.dtb"
         if [ -f "$UIMAGE" ] && [ -f "$DTB" ]; then
-            SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-            "$SCRIPT_DIR/create_bootfs.sh" -u "$UIMAGE" -d "$DTB"
+            bash /home/mx3g/work_space/MPU/STM32MP157/MP157/linux/mp157/create_bootfs.sh -u "$UIMAGE" -d "$DTB"
         else
             print_warning "uImage or dtb not found, skipping bootfs creation"
         fi
