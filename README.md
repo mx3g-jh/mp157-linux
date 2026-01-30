@@ -50,6 +50,16 @@ mp157-linux/
 │       ├── build.sh              # 便捷构建脚本
 │       ├── .config               # 默认配置
 │       └── ...                   # U-Boot 源码
+├── rootfs/                        # 根文件系统
+│   ├── buildroot/                 # BuildRoot 构建系统
+│   │   ├── board/                 # 板级配置
+│   │   ├── package/               # 自定义包
+│   │   └── .gitignore            # 构建产物忽略规则
+│   └── busybox/                   # BusyBox 工具集
+│       ├── busybox-1.32.0/       # BusyBox 源码
+│       ├── configs/              # 配置文件
+│       │   └── stm32mp1_atk_deconfig
+│       └── .config               # BusyBox 配置
 ├── create_bootfs.sh              # SD 卡 boot 分区镜像创建脚本
 ├── build.sh                      # 统一构建脚本
 ├── GIT_ADD_README.md             # Git 提交规范指南
@@ -179,6 +189,52 @@ make ARCH=arm CROSS_COMPILE=arm-none-linux-gnueabihf- uImage dtbs LOADADDR=0XC20
 构建完成后会在以下位置生成：
 - `arch/arm/boot/uImage` - Linux 内核镜像
 - `arch/arm/boot/dts/stm32mp157d-atk.dtb` - 设备树二进制文件
+
+### RootFS 构建
+
+根文件系统提供 Linux 系统运行所需的基本工具和库。
+
+#### 进入 RootFS 构建目录
+```bash
+cd rootfs/busybox
+```
+
+#### 构建 BusyBox
+```bash
+# 配置 BusyBox
+make defconfig  # 使用默认配置
+# 或使用 ATK 定制配置
+cp configs/stm32mp1_atk_deconfig .config
+make menuconfig  # 可选: 自定义配置
+
+# 构建 BusyBox
+make CROSS_COMPILE=arm-none-linux-gnueabihf-
+make install CROSS_COMPILE=arm-none-linux-gnueabihf-
+
+# 输出到 _install 目录
+ls _install/
+```
+
+#### 构建 BuildRoot
+```bash
+cd rootfs/buildroot
+
+# 配置 BuildRoot
+make stm32mp1_atk_defconfig
+make menuconfig  # 可选: 自定义配置
+
+# 构建根文件系统
+make CROSS_COMPILE=arm-none-linux-gnueabihf-
+```
+
+**输出**: `output/images/rootfs.ext4` - 根文件系统 ext4 镜像
+
+#### RootFS 内容
+构建完成后根文件系统包含：
+- 基本命令: ls, cp, mv, rm, mkdir...
+- 系统工具: init, sh, login
+- 设备节点: /dev/* (udev/eudev)
+- 配置文件: /etc/* (inittab, fstab...)
 
 ### 完整构建流程
 
@@ -422,7 +478,8 @@ build/
 ├── u-boot.stm32
 ├── uImage
 ├── stm32mp157d-atk.dtb
-└── bootfs.ext4 (可选)
+├── bootfs.ext4 (可选)
+└── rootfs.ext4 (可选)
 ```
 
 ## 📁 输出文件
@@ -438,6 +495,7 @@ build/
 - `uImage` - Linux 内核镜像
 - `stm32mp157d-atk.dtb` - 设备树二进制文件
 - `bootfs.ext4` - SD 卡 boot 分区镜像 (可选)
+- `rootfs.ext4` - 根文件系统镜像 (来自 rootfs/buildroot)
 
 ### ELF 文件 (调试用)
 - `tf-a-bl2-<config>.elf` - BL2 阶段 ELF 文件
@@ -525,4 +583,4 @@ export TF_A_CONFIG="trusted"
 
 ---
 
-*最后更新: 2025年1月31日*
+*最后更新: 2026年1月31日*
