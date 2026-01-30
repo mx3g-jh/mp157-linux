@@ -534,6 +534,20 @@ if [[ "$BUILD_TOOLS" == "true" && "$BUILD_TF_A" == "true" && "$BUILD_UBOOT" == "
     build_uboot
     build_linux
     collect_outputs
+
+    # BootFS packing
+    if ! prompt_user "BootFS" "打包"; then
+        print_info "跳过 BootFS 打包"
+    else
+        UIMAGE="$BUILD_OUTPUT_DIR/uImage"
+        DTB="$BUILD_OUTPUT_DIR/stm32mp157d-atk.dtb"
+        if [ -f "$UIMAGE" ] && [ -f "$DTB" ]; then
+            SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+            "$SCRIPT_DIR/create_bootfs.sh" -u "$UIMAGE" -d "$DTB"
+        else
+            print_warning "uImage or dtb not found, skipping bootfs creation"
+        fi
+    fi
 elif [[ "$BUILD_TOOLS" == "true" && "$BUILD_TF_A" == "true" && "$BUILD_UBOOT" == "true" ]]; then
     # Build tools, TF-A, and U-Boot
     print_info "Starting build process (tools + TF-A + U-Boot)..."

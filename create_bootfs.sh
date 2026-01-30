@@ -1,0 +1,81 @@
+#!/bin/bash
+set -e
+
+# 默认参数
+SIZE=20
+UIMAGE="build/uImage"
+DTB="build/stm32mp157d-atk.dtb"
+
+# 解析参数
+while getopts "d:u:s:h" opt; do
+    case $opt in
+        d) DTB="$OPTARG" ;;
+        u) UIMAGE="$OPTARG" ;;
+        s) SIZE="$OPTARG" ;;
+        h)
+            echo "Usage: $0 [-u <uImage>] [-d <dtb>] [-s <size>]"
+            echo "  -u  uImage file path (default: build/uImage)"
+            echo "  -d  dtb file path (default: build/stm32mp157d-atk.dtb)"
+            echo "  -s  filesystem size in MB (default: 20)"
+            exit 0
+            ;;
+        \?) exit 1 ;;
+    esac
+done
+
+# 获取脚本所在目录
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BUILD_DIR="$SCRIPT_DIR/build"
+WORK_DIR="$BUILD_DIR/bootfs"
+
+# 检查源文件
+if [ ! -f "$UIMAGE" ]; then
+    echo "Error: uImage not found: $UIMAGE"
+    exit 1
+fi
+
+if [ ! -f "$DTB" ]; then
+    echo "Error: dtb not found: $DTB"
+    exit 1
+fi
+
+echo "=== Create BootFS ==="
+echo "uImage: $UIMAGE ($(du -h "$UIMAGE" | cut -f1))"
+echo "dtb: $DTB ($(du -h "$DTB" | cut -f1))"
+echo "size: ${SIZE}MB"
+
+# 创建工作目录
+mkdir -p "$WORK_DIR"
+cd "$WORK_DIR"
+
+# 创建文件系统
+echo "Creating bootfs.ext4 (${SIZE}MB)..."
+dd if=/dev/zero of=bootfs.ext4 bs=1M count=$SIZE status=progress
+mkfs.ext4 -F -L bootfs bootfs.ext4
+
+# 挂载并复制文件
+echo "Mounting and copying files..."
+sudo mkdir -p bootfd
+sudo mount bootfs.ext4 bootfd/
+sudo cp "$UIMAGE" bootfd/
+sudo cp "$DTB" bootfd/
+
+# 验证
+echo "Files in bootfs:"
+ls -lh bootfd/
+
+# 卸载
+echo "Unmounting..."
+sudo umount bootfd/
+sudo rm -rf bootfd
+
+# 复制到 build 目录
+cp bootfs.ext4 "$BUILD_DIR/"
+echo "Copy bootfs.ext4 to $BUILD_DIR/"
+
+# 清理工作目录
+cd "$BUILD_DIR"
+rm -rf bootfs
+
+echo "=== Done ==="
+echo "Output: $BUILD_DIR/bootfs.ext4"
