@@ -48,6 +48,18 @@ echo "size: ${SIZE}MB"
 mkdir -p "$WORK_DIR"
 cd "$WORK_DIR"
 
+# 如果已挂载，先卸载
+if mountpoint -q bootfd/ 2>/dev/null; then
+    echo "Unmounting existing mount..."
+    sudo umount bootfd/
+fi
+
+# 清理旧的损坏文件
+if [ -f bootfs.ext4 ]; then
+    echo "Removing old bootfs.ext4..."
+    rm -f bootfs.ext4
+fi
+
 # 创建文件系统
 echo "Creating bootfs.ext4 (${SIZE}MB)..."
 dd if=/dev/zero of=bootfs.ext4 bs=1M count=$SIZE status=progress
@@ -56,6 +68,17 @@ mkfs.ext4 -F -L bootfs bootfs.ext4
 # 挂载并复制文件
 echo "Mounting and copying files..."
 sudo mkdir -p bootfd
+
+# 检查是否已挂载，如果已挂载则先卸载
+if mountpoint -q bootfd/ 2>/dev/null; then
+    echo "bootfd/ is already mounted, unmounting first..."
+    sudo umount bootfd/
+fi
+
+# 检查并修复文件系统（处理 "Structure needs cleaning" 错误）
+echo "Checking filesystem..."
+sudo e2fsck -p bootfs.ext4 2>/dev/null || true
+
 sudo mount bootfs.ext4 bootfd/
 sudo cp "$UIMAGE" bootfd/
 sudo cp "$DTB" bootfd/
@@ -73,7 +96,7 @@ sudo rm -rf bootfd
 cp bootfs.ext4 "$BUILD_DIR/"
 echo "Copy bootfs.ext4 to $BUILD_DIR/"
 
-# 清理工作目录
+# 完全清理工作目录
 cd "$BUILD_DIR"
 rm -rf bootfs
 

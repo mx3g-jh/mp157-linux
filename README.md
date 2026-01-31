@@ -24,9 +24,17 @@ mp157-linux/
 │       ├── plat/                  # 平台相关代码
 │       └── ...                    # TF-A 完整源码
 ├── linux/
-│   └── alientek_linux/            # Linux 内核源码和构建环境
+│   ├── alientek_linux/            # 正点原子定制 Linux 内核
+│   │   ├── stm32mp157d_atk.sh     # STM32MP157 ATK 构建脚本
+│   │   ├── Makefile               # Linux 内核构建配置
+│   │   ├── arch/                  # 架构相关代码
+│   │   ├── drivers/              # 设备驱动
+│   │   ├── fs/                   # 文件系统
+│   │   └── ...                   # Linux 内核完整源码
+│   └── stm32_linux-5.4.31/       # STM32 官方 Linux 内核 5.4.31
 │       ├── stm32mp157d_atk.sh     # STM32MP157 ATK 构建脚本
-│       ├── Makefile               # Linux 内核构建配置
+│       ├── Makefile               # Linux 内核主 Makefile
+│       ├── .config                # 内核配置文件
 │       ├── arch/                  # 架构相关代码
 │       ├── drivers/              # 设备驱动
 │       ├── fs/                   # 文件系统
@@ -168,9 +176,18 @@ make distclean
 
 ### Linux 内核构建
 
-进入 Linux 内核构建目录：
+支持两个 Linux 内核版本，可以根据需求选择：
+
+1. **alientek_linux** - 正点原子定制的 Linux 内核
+2. **stm32_linux-5.4.31** - STM32 官方 Linux 内核 5.4.31
+
+进入 Linux 构建目录：
 ```bash
+# 正点原子定制版
 cd linux/alientek_linux
+
+# 官方标准版
+cd linux/stm32_linux-5.4.31
 ```
 
 #### 使用便捷脚本构建
@@ -252,9 +269,27 @@ make CROSS_COMPILE=arm-none-linux-gnueabihf-
 
 # 使用指定并行任务数
 ./build.sh -b -j16
+
+# 只构建 Linux 内核
+./build.sh -l
 ```
 
-### 创建 SD 卡 Boot 分区镜像
+#### 构建特性
+
+1. **多 Linux 版本选择**: 构建时会提示选择：
+   - `1) Alientek Linux` - 正点原子定制版
+   - `2) STM32 Official Linux` - STM32 官方 5.4.31
+
+2. **选择性文件拷贝**: 收集输出时可选择拷贝类型：
+   - `1) TF-A 固件`
+   - `2) U-Boot`
+   - `3) Linux 内核`
+   - `4) Flash 布局 (*.tsv)`
+   - `5) 调试工具`
+   - `6) 全部选择`
+   - `7) 全部跳过`
+
+#### 创建 BootFS 镜像
 
 构建完成后，可以创建 SD 卡 boot 分区镜像：
 
@@ -583,4 +618,4 @@ export TF_A_CONFIG="trusted"
 
 ---
 
-*最后更新: 2026年1月31日*
+*最后更新: 2026年2月1日*

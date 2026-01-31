@@ -11,7 +11,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOOLS_DIR="${SCRIPT_DIR}/tools/stm32wrapper4dbg-master"
 TF_A_DIR="${SCRIPT_DIR}/tf-a/alientek_tf-a"
 UBOOT_DIR="${SCRIPT_DIR}/uboot/alientek_uboot"
-LINUX_DIR="${SCRIPT_DIR}/linux/alientek_linux"
+LINUX_DIRS=(
+    "${SCRIPT_DIR}/linux/alientek_linux:Alientek Linux"
+    "${SCRIPT_DIR}/linux/stm32_linux-5.4.31:STM32 Official Linux"
+)
 BUILD_OUTPUT_DIR="${SCRIPT_DIR}/build"
 
 # Build options
@@ -172,13 +175,56 @@ build_uboot() {
     return 0
 }
 
+# Function to select Linux directory
+select_linux_dir() {
+    print_step "选择要构建的 Linux 版本..."
+
+    local count=1
+    local options=()
+    local dirs=()
+
+    for item in "${LINUX_DIRS[@]}"; do
+        local dir="${item%%:*}"
+        local name="${item##*:}"
+        if [ -d "$dir" ]; then
+            echo "  $count) $name ($dir)"
+            options+=("$name")
+            dirs+=("$dir")
+            ((count++))
+        fi
+    done
+
+    if [ $count -eq 1 ]; then
+        print_warning "没有找到可用的 Linux 目录"
+        return 1
+    fi
+
+    echo
+    print_question "请选择 Linux 版本 [1-$((count-1))]: "
+    read -r choice
+
+    if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -lt "$count" ]; then
+        LINUX_DIR="${dirs[$((choice-1))]}"
+        print_info "选择了: ${options[$((choice-1))]}"
+        return 0
+    else
+        print_error "无效选择: $choice"
+        return 1
+    fi
+}
+
 # Function to build Linux kernel
 build_linux() {
-    print_component "Linux Kernel (linux/alientek_linux)"
+    print_component "Linux Kernel"
 
     if ! prompt_user "Linux Kernel" "构建"; then
         print_info "跳过 Linux Kernel 构建"
         return 0
+    fi
+
+    # Select Linux directory
+    if ! select_linux_dir; then
+        return 1
     fi
 
     if [ ! -d "$LINUX_DIR" ]; then
@@ -252,8 +298,10 @@ clean_all() {
     fi
 
     # Clean Linux
-    if [ -d "$LINUX_DIR" ]; then
-        print_component "Linux Kernel (linux/alientek_linux)"
+    print_component "Linux Kernel"
+    if ! select_linux_dir; then
+        print_warning "跳过 Linux 清理"
+    elif [ -d "$LINUX_DIR" ]; then
         if prompt_user "Linux Kernel" "清理"; then
             cd "$LINUX_DIR"
             make ARCH=arm CROSS_COMPILE=arm-none-linux-gnueabihf- distclean
@@ -286,118 +334,179 @@ build_all() {
     print_info "Full build process completed!"
 }
 
+# Function to select which file types to copy
+select_copy_types() {
+    print_step "选择要拷贝的文件类型..."
+
+    echo "  1) TF-A 固件 (tf-a-stm32mp157d-atk-*.stm32)"
+    echo "  2) U-Boot (u-boot.stm32)"
+    echo "  3) Linux 内核 (uImage, stm32mp157d-atk.dtb)"
+    echo "  4) Flash 布局 (*.tsv)"
+    echo "  5) 调试工具 (stm32wrapper4dbg)"
+    echo "  6) 全部选择"
+    echo "  7) 全部跳过"
+    echo
+    print_question "请选择要拷贝的类型 [如: 1 3 4 或 6 全部]: "
+    read -r choice
+
+    # Reset default values
+    COPY_TF_A=false
+    COPY_UBOOT=false
+    COPY_LINUX=false
+    COPY_TSV=false
+    COPY_TOOLS=false
+
+    if [ "$choice" = "6" ]; then
+        COPY_TF_A=true
+        COPY_UBOOT=true
+        COPY_LINUX=true
+        COPY_TSV=true
+        COPY_TOOLS=true
+        print_info "将拷贝所有类型"
+        return 0
+    elif [ "$choice" = "7" ]; then
+        print_info "跳过文件拷贝"
+        return 0
+    fi
+
+    # Parse individual selections
+    for item in $choice; do
+        case "$item" in
+            1) COPY_TF_A=true ;;
+            2) COPY_UBOOT=true ;;
+            3) COPY_LINUX=true ;;
+            4) COPY_TSV=true ;;
+            5) COPY_TOOLS=true ;;
+        esac
+    done
+
+    print_info "选择完成: TF-A=$COPY_TF_A, U-Boot=$COPY_UBOOT, Linux=$COPY_LINUX, TSV=$COPY_TSV, Tools=$COPY_TOOLS"
+    return 0
+}
+
 # Function to collect build outputs
 collect_outputs() {
     print_step "Collecting build outputs..."
 
+    # Select which types to copy
+    if [ "$NON_INTERACTIVE" != "true" ]; then
+        select_copy_types
+    else
+        # Default to copy all in non-interactive mode
+        COPY_TF_A=true
+        COPY_UBOOT=true
+        COPY_LINUX=true
+        COPY_TSV=true
+        COPY_TOOLS=true
+    fi
+
     # Create output directory
     mkdir -p "$BUILD_OUTPUT_DIR"
 
-    # Copy TF-A files
-    TF_A_BUILD_DIR_TRUSTED="${TF_A_DIR}/build/trusted"
-    TF_A_BUILD_DIR_SERIALBOOT="${TF_A_DIR}/build/serialboot"
-
-    if [ -d "$TF_A_BUILD_DIR_TRUSTED" ]; then
+    # === TF-A Files ===
+    if [ "$COPY_TF_A" = "true" ]; then
         print_component "TF-A Trusted Files"
-        # Copy specified files
-        if [ -f "${TF_A_BUILD_DIR_TRUSTED}/tf-a-stm32mp157d-atk-trusted.stm32" ]; then
-            cp "${TF_A_BUILD_DIR_TRUSTED}/tf-a-stm32mp157d-atk-trusted.stm32" "$BUILD_OUTPUT_DIR/"
-            print_info "Copied tf-a-stm32mp157d-atk-trusted.stm32"
+        TF_A_BUILD_DIR_TRUSTED="${TF_A_DIR}/build/trusted"
+
+        if [ -d "$TF_A_BUILD_DIR_TRUSTED" ]; then
+            if [ -f "${TF_A_BUILD_DIR_TRUSTED}/tf-a-stm32mp157d-atk-trusted.stm32" ]; then
+                cp "${TF_A_BUILD_DIR_TRUSTED}/tf-a-stm32mp157d-atk-trusted.stm32" "$BUILD_OUTPUT_DIR/"
+                print_info "Copied tf-a-stm32mp157d-atk-trusted.stm32"
+            else
+                print_warning "tf-a-stm32mp157d-atk-trusted.stm32 not found"
+            fi
+
+            if [ -f "${TF_A_BUILD_DIR_TRUSTED}/tf-a-stm32mp157d-atk.stm32" ]; then
+                cp "${TF_A_BUILD_DIR_TRUSTED}/tf-a-stm32mp157d-atk.stm32" "$BUILD_OUTPUT_DIR/"
+                print_info "Copied tf-a-stm32mp157d-atk.stm32"
+            else
+                print_warning "tf-a-stm32mp157d-atk.stm32 not found"
+            fi
+
+            if [ -f "${TF_A_BUILD_DIR_TRUSTED}/debug-tf-a-stm32mp157d-atk-trusted.stm32" ]; then
+                cp "${TF_A_BUILD_DIR_TRUSTED}/debug-tf-a-stm32mp157d-atk-trusted.stm32" "$BUILD_OUTPUT_DIR/"
+                print_info "Copied debug-tf-a-stm32mp157d-atk-trusted.stm32"
+            fi
         else
-            print_warning "tf-a-stm32mp157d-atk-trusted.stm32 not found"
+            print_warning "TF-A trusted build directory not found"
         fi
 
-        if [ -f "${TF_A_BUILD_DIR_TRUSTED}/tf-a-stm32mp157d-atk.stm32" ]; then
-            cp "${TF_A_BUILD_DIR_TRUSTED}/tf-a-stm32mp157d-atk.stm32" "$BUILD_OUTPUT_DIR/"
-            print_info "Copied tf-a-stm32mp157d-atk.stm32"
-        else
-            print_warning "tf-a-stm32mp157d-atk.stm32 not found"
-        fi
-
-        # Copy debug versions if they exist
-        if [ -f "${TF_A_BUILD_DIR_TRUSTED}/debug-tf-a-stm32mp157d-atk-trusted.stm32" ]; then
-            cp "${TF_A_BUILD_DIR_TRUSTED}/debug-tf-a-stm32mp157d-atk-trusted.stm32" "$BUILD_OUTPUT_DIR/"
-            print_info "Copied debug-tf-a-stm32mp157d-atk-trusted.stm32"
+        # Copy serialboot from flashlayout
+        FLASHLAYOUT_DIR="${SCRIPT_DIR}/tools/flashlayout"
+        if [ -f "${FLASHLAYOUT_DIR}/tf-a-stm32mp157d-atk-serialboot.stm32" ]; then
+            cp "${FLASHLAYOUT_DIR}/tf-a-stm32mp157d-atk-serialboot.stm32" "$BUILD_OUTPUT_DIR/"
+            print_info "Copied tf-a-stm32mp157d-atk-serialboot.stm32"
         fi
     else
-        print_warning "TF-A trusted build directory not found: $TF_A_BUILD_DIR_TRUSTED"
+        print_info "跳过 TF-A 文件拷贝"
     fi
 
-        # Copy pre-built TF-A serialboot from flashlayout (not from build output)
-    print_component "Pre-built TF-A Serialboot Files"
-    FLASHLAYOUT_DIR="${SCRIPT_DIR}/tools/flashlayout"
-    if [ -f "${FLASHLAYOUT_DIR}/tf-a-stm32mp157d-atk-serialboot.stm32" ]; then
-        cp "${FLASHLAYOUT_DIR}/tf-a-stm32mp157d-atk-serialboot.stm32" "$BUILD_OUTPUT_DIR/"
-        print_info "Copied tf-a-stm32mp157d-atk-serialboot.stm32 (from flashlayout)"
-    else
-        print_warning "tf-a-stm32mp157d-atk-serialboot.stm32 not found in flashlayout directory"
-    fi
-
-        # Copy flash layout files
-        if [ -f "${FLASHLAYOUT_DIR}/tf-a.tsv" ]; then
-            cp "${FLASHLAYOUT_DIR}/tf-a.tsv" "$BUILD_OUTPUT_DIR/"
-            print_info "Copied tf-a.tsv (basic flash layout)"
-        fi
-
-        if [ -f "${FLASHLAYOUT_DIR}/tf-a-with-FileSystem.tsv" ]; then
-            cp "${FLASHLAYOUT_DIR}/tf-a-with-FileSystem.tsv" "$BUILD_OUTPUT_DIR/"
-            print_info "Copied tf-a-with-FileSystem.tsv (complete flash layout)"
-        fi
-
-    # Copy U-Boot files
-    if [ -f "${UBOOT_DIR}/u-boot.stm32" ]; then
-        print_component "U-Boot Files"
-        cp "${UBOOT_DIR}/u-boot.stm32" "$BUILD_OUTPUT_DIR/"
-        print_info "Copied u-boot.stm32"
-    fi
-
-    # Copy Linux kernel files
-    if [ -d "$LINUX_DIR" ]; then
-        print_component "Linux Kernel Files"
-        # Copy uImage if it exists
-        if [ -f "${LINUX_DIR}/arch/arm/boot/uImage" ]; then
-            cp "${LINUX_DIR}/arch/arm/boot/uImage" "$BUILD_OUTPUT_DIR/"
-            print_info "Copied uImage (Linux kernel)"
-        else
-            print_warning "uImage not found in Linux build directory"
-        fi
-
-        # Copy device tree if it exists
-        if [ -f "${LINUX_DIR}/arch/arm/boot/dts/stm32mp157d-atk.dtb" ]; then
-            cp "${LINUX_DIR}/arch/arm/boot/dts/stm32mp157d-atk.dtb" "$BUILD_OUTPUT_DIR/"
-            print_info "Copied stm32mp157d-atk.dtb (device tree)"
-        elif ls "${LINUX_DIR}/arch/arm/boot/dts/"stm32mp157*.dtb >/dev/null 2>&1; then
-            # Copy any stm32mp157 dtb files
-            cp "${LINUX_DIR}/arch/arm/boot/dts/"stm32mp157*.dtb "$BUILD_OUTPUT_DIR/" 2>/dev/null
-            print_info "Copied STM32MP157 device tree files"
-        else
-            print_warning "STM32MP157 device tree files not found"
+    # === U-Boot Files ===
+    if [ "$COPY_UBOOT" = "true" ]; then
+        if [ -f "${UBOOT_DIR}/u-boot.stm32" ]; then
+            print_component "U-Boot Files"
+            cp "${UBOOT_DIR}/u-boot.stm32" "$BUILD_OUTPUT_DIR/"
+            print_info "Copied u-boot.stm32"
         fi
     else
-        print_warning "Linux directory not found: $LINUX_DIR"
+        print_info "跳过 U-Boot 文件拷贝"
     fi
 
-    # Copy Flash Layout files
-    FLASHLAYOUT_DIR="${SCRIPT_DIR}/tools/flashlayout"
-    if [ -d "$FLASHLAYOUT_DIR" ]; then
-        print_component "Flash Layout Files"
-        if [ -f "${FLASHLAYOUT_DIR}/tf-a.tsv" ]; then
-            cp "${FLASHLAYOUT_DIR}/tf-a.tsv" "$BUILD_OUTPUT_DIR/"
-            print_info "Copied tf-a.tsv flash layout"
+    # === Linux Kernel Files ===
+    if [ "$COPY_LINUX" = "true" ]; then
+        if [ -n "$LINUX_DIR" ] && [ -d "$LINUX_DIR" ]; then
+            print_component "Linux Kernel Files (from $LINUX_DIR)"
+            if [ -f "${LINUX_DIR}/arch/arm/boot/uImage" ]; then
+                cp "${LINUX_DIR}/arch/arm/boot/uImage" "$BUILD_OUTPUT_DIR/"
+                print_info "Copied uImage (Linux kernel)"
+            else
+                print_warning "uImage not found"
+            fi
+
+            if [ -f "${LINUX_DIR}/arch/arm/boot/dts/stm32mp157d-atk.dtb" ]; then
+                cp "${LINUX_DIR}/arch/arm/boot/dts/stm32mp157d-atk.dtb" "$BUILD_OUTPUT_DIR/"
+                print_info "Copied stm32mp157d-atk.dtb"
+            elif ls "${LINUX_DIR}/arch/arm/boot/dts/"stm32mp157*.dtb >/dev/null 2>&1; then
+                cp "${LINUX_DIR}/arch/arm/boot/dts/"stm32mp157*.dtb "$BUILD_OUTPUT_DIR/" 2>/dev/null
+                print_info "Copied STM32MP157 dtb files"
+            else
+                print_warning "Device tree files not found"
+            fi
         else
-            print_warning "tf-a.tsv flash layout not found"
+            print_warning "Linux directory not found: $LINUX_DIR"
         fi
-
     else
-        print_warning "Flash layout directory not found: $FLASHLAYOUT_DIR"
+        print_info "跳过 Linux 文件拷贝"
     fi
 
-    # Copy tools if built
-    if [ -f "${TOOLS_DIR}/build/stm32wrapper4dbg" ]; then
-        print_component "Tool Files"
-        mkdir -p "${BUILD_OUTPUT_DIR}/tools"
-        cp "${TOOLS_DIR}/build/stm32wrapper4dbg" "${BUILD_OUTPUT_DIR}/tools/"
-        print_info "Copied stm32wrapper4dbg tool"
+    # === Flash Layout TSV Files ===
+    if [ "$COPY_TSV" = "true" ]; then
+        FLASHLAYOUT_DIR="${SCRIPT_DIR}/tools/flashlayout"
+        if [ -d "$FLASHLAYOUT_DIR" ]; then
+            print_component "Flash Layout Files"
+            if [ -f "${FLASHLAYOUT_DIR}/tf-a.tsv" ]; then
+                cp "${FLASHLAYOUT_DIR}/tf-a.tsv" "$BUILD_OUTPUT_DIR/"
+                print_info "Copied tf-a.tsv"
+            fi
+            if [ -f "${FLASHLAYOUT_DIR}/tf-a-with-FileSystem.tsv" ]; then
+                cp "${FLASHLAYOUT_DIR}/tf-a-with-FileSystem.tsv" "$BUILD_OUTPUT_DIR/"
+                print_info "Copied tf-a-with-FileSystem.tsv"
+            fi
+        fi
+    else
+        print_info "跳过 Flash 布局文件拷贝"
+    fi
+
+    # === Tools Files ===
+    if [ "$COPY_TOOLS" = "true" ]; then
+        if [ -f "${TOOLS_DIR}/build/stm32wrapper4dbg" ]; then
+            print_component "Tool Files"
+            mkdir -p "${BUILD_OUTPUT_DIR}/tools"
+            cp "${TOOLS_DIR}/build/stm32wrapper4dbg" "${BUILD_OUTPUT_DIR}/tools/"
+            print_info "Copied stm32wrapper4dbg"
+        fi
+    else
+        print_info "跳过工具文件拷贝"
     fi
 
     print_info "Build outputs collected to: $BUILD_OUTPUT_DIR"
@@ -423,7 +532,9 @@ usage() {
     echo "  1. STM32 Wrapper Tool (tools/stm32wrapper4dbg-master)"
     echo "  2. TF-A Firmware (tf-a/stm32_tf-a)"
     echo "  3. U-Boot (uboot/alientek_uboot)"
-    echo "  4. Linux Kernel (linux/alientek_linux)"
+    echo "  4. Linux Kernel (interactive selection)"
+    echo "      - linux/alientek_linux"
+    echo "      - linux/stm32_linux-5.4.31"
     echo ""
     echo "Examples:"
     echo "  $0 -a           # Build all components with prompts"
