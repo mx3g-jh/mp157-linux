@@ -6,6 +6,8 @@ build/
 *.log
 *.bak
 *~
+*.rej
+*.orig
 
 # IDE files
 .vscode/
