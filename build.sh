@@ -178,7 +178,7 @@ build_uboot() {
 
 # Function to select Linux directory
 select_linux_dir() {
-    print_step "选择要构建的 Linux 版本..."
+    print_step "选择要处理的 Linux 版本..."
 
     local count=1
     local options=()
@@ -284,72 +284,119 @@ build_linux() {
 
 # Function to clean all builds
 clean_all() {
-    print_step "Cleaning all build artifacts..."
+    print_step "选择要清理的组件..."
+
+    echo "  1) STM32 Wrapper Tool (tools/stm32wrapper4dbg-master)"
+    echo "  2) TF-A Firmware (tf-a/stm32_tf-a)"
+    echo "  3) U-Boot (uboot/alientek_uboot)"
+    echo "  4) Linux Kernel"
+    echo "  5) BuildRoot RootFS"
+    echo "  6) Build Output (build/)"
+    echo "  7) 全部选择"
+    echo "  8) 全部跳过"
+    echo
+    print_question "请选择要清理的类型 [如: 1 3 4 或 7 全部]: "
+    read -r choice
+
+    # Reset default values
+    CLEAN_TOOLS=false
+    CLEAN_TF_A=false
+    CLEAN_UBOOT=false
+    CLEAN_LINUX=false
+    CLEAN_ROOTFS=false
+    CLEAN_BUILD=false
+
+    if [ "$choice" = "7" ]; then
+        CLEAN_TOOLS=true
+        CLEAN_TF_A=true
+        CLEAN_UBOOT=true
+        CLEAN_LINUX=true
+        CLEAN_ROOTFS=true
+        CLEAN_BUILD=true
+        print_info "将清理所有组件"
+    elif [ "$choice" = "8" ]; then
+        print_info "跳过清理"
+        return 0
+    fi
+
+    # Parse individual selections
+    for item in $choice; do
+        case "$item" in
+            1) CLEAN_TOOLS=true ;;
+            2) CLEAN_TF_A=true ;;
+            3) CLEAN_UBOOT=true ;;
+            4) CLEAN_LINUX=true ;;
+            5) CLEAN_ROOTFS=true ;;
+            6) CLEAN_BUILD=true ;;
+        esac
+    done
+
+    print_info "选择完成: Tools=$CLEAN_TOOLS, TF-A=$CLEAN_TF_A, U-Boot=$CLEAN_UBOOT, Linux=$CLEAN_LINUX, RootFS=$CLEAN_ROOTFS, Build=$CLEAN_BUILD"
+    echo
 
     # Clean tools
-    if [ -d "$TOOLS_DIR" ]; then
-        print_component "STM32 Wrapper Tool (tools/stm32wrapper4dbg-master)"
-        if prompt_user "STM32 Wrapper Tool" "清理"; then
-            cd "$TOOLS_DIR"
-            if [ -d "build" ]; then
-                rm -rf build
-            fi
-            # Also clean legacy make artifacts
-            make clean 2>/dev/null || true
-            print_info "Tools directory cleaned."
+    if [ "$CLEAN_TOOLS" = "true" ] && [ -d "$TOOLS_DIR" ]; then
+        print_component "STM32 Wrapper Tool"
+        cd "$TOOLS_DIR"
+        if [ -d "build" ]; then
+            rm -rf build
         fi
+        make clean 2>/dev/null || true
+        print_info "Tools directory cleaned."
     fi
 
     # Clean TF-A
-    if [ -d "$TF_A_DIR" ]; then
-        print_component "TF-A Firmware (tf-a/stm32_tf-a)"
-        if prompt_user "TF-A Firmware" "清理"; then
-            cd "$TF_A_DIR"
-            if [ -f "./build.sh" ]; then
-                ./build.sh -c
-            else
-                make -f ../Makefile.sdk clean
-            fi
-            print_info "TF-A directory cleaned."
+    if [ "$CLEAN_TF_A" = "true" ] && [ -d "$TF_A_DIR" ]; then
+        print_component "TF-A Firmware"
+        cd "$TF_A_DIR"
+        if [ -f "./build.sh" ]; then
+            ./build.sh -c
+        else
+            make -f ../Makefile.sdk clean
         fi
+        print_info "TF-A directory cleaned."
     fi
 
     # Clean U-Boot
-    if [ -d "$UBOOT_DIR" ]; then
-        print_component "U-Boot (uboot/alientek_uboot)"
-        if prompt_user "U-Boot" "清理"; then
-            cd "$UBOOT_DIR"
-            if [ -f "./build.sh" ]; then
-                ./build.sh -c
-            else
-                make distclean
-            fi
-            print_info "U-Boot directory cleaned."
+    if [ "$CLEAN_UBOOT" = "true" ] && [ -d "$UBOOT_DIR" ]; then
+        print_component "U-Boot"
+        cd "$UBOOT_DIR"
+        if [ -f "./build.sh" ]; then
+            ./build.sh -c
+        else
+            make distclean
         fi
+        print_info "U-Boot directory cleaned."
     fi
 
     # Clean Linux
-    print_component "Linux Kernel"
-    if ! select_linux_dir; then
-        print_warning "跳过 Linux 清理"
-    elif [ -d "$LINUX_DIR" ]; then
-        if prompt_user "Linux Kernel" "清理"; then
+    if [ "$CLEAN_LINUX" = "true" ]; then
+        print_component "Linux Kernel"
+        if ! select_linux_dir 2>/dev/null; then
+            print_warning "跳过 Linux 清理"
+        elif [ -d "$LINUX_DIR" ]; then
             cd "$LINUX_DIR"
             make ARCH=arm CROSS_COMPILE=arm-none-linux-gnueabihf- distclean
             print_info "Linux directory cleaned."
         fi
     fi
 
-    # Clean output directory
-    if [ -d "$BUILD_OUTPUT_DIR" ]; then
-        print_component "Build Output Directory (./build)"
-        if prompt_user "Build Output Directory" "清理"; then
-            rm -rf "$BUILD_OUTPUT_DIR"
-            print_info "Output build directory cleaned."
-        fi
+    # Clean BuildRoot
+    if [ "$CLEAN_ROOTFS" = "true" ] && [ -d "$BUILDROOT_DIR" ]; then
+        print_component "BuildRoot RootFS"
+        cd "$BUILDROOT_DIR"
+        make clean
+        print_info "BuildRoot directory cleaned."
     fi
 
-    print_info "All cleaning completed!"
+    # Clean output directory
+    if [ "$CLEAN_BUILD" = "true" ] && [ -d "$BUILD_OUTPUT_DIR" ]; then
+        print_component "Build Output Directory"
+        rm -rf "$BUILD_OUTPUT_DIR"/*
+        print_info "Output build directory cleaned."
+    fi
+
+    print_info "清理完成!"
 }
 
 # Function to build all components
@@ -581,13 +628,22 @@ usage() {
     echo ""
     echo "Options:"
     echo "  -a, --all       Build all components (tools + TF-A + U-Boot + Linux + RootFS)"
-    echo "  -c, --clean     Clean all build artifacts (interactive)"
+    echo "  -c, --clean     Clean build artifacts (interactive with numbered selection)"
     echo "  -b, --build     Build all components (same as -a)"
     echo "  -l, --linux     Build only Linux kernel"
     echo "  -r, --rootfs    Build only BuildRoot rootfs"
     echo "  -m, --menu      Interactive menu mode (default)"
     echo "  -j, --jobs N    Number of parallel jobs (default: 20)"
     echo "  -h, --help      Show this help message"
+    echo ""
+    echo "Clean Options:"
+    echo "  1) STM32 Wrapper Tool"
+    echo "  2) TF-A Firmware"
+    echo "  3) U-Boot"
+    echo "  4) Linux Kernel"
+    echo "  5) BuildRoot RootFS"
+    echo "  6) Build Output (build/)"
+    echo "  7) All"
     echo ""
     echo "Build Order:"
     echo "  1. STM32 Wrapper Tool (tools/stm32wrapper4dbg-master)"

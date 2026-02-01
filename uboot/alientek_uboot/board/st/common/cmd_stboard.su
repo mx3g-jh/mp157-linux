@@ -1,2 +1,0 @@
-cmd_stboard.c:32:13:display_stboard	16	static
-cmd_stboard.c:42:12:do_stboard	72	static

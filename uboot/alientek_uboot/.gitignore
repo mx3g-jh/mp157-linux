@@ -10,6 +10,16 @@ u-boot-dtb.bin
 u-boot-nodtb.bin
 u-boot.stm32
 u-boot.stm32.log
+u-boot.cfg
+u-boot.cfg.configs
+
+# Device tree files
+*.dtb
+.dtb.cmd
+
+# Kbuild command files (*.cmd) and compilation unit files (*.su)
+*.cmd
+*.su
 
 # Configuration files
 .config

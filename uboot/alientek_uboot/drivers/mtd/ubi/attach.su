@@ -1,9 +1,0 @@
-attach.c:1163:13:destroy_ai	24	static
-attach.c:115:12:add_to_list	24	static
-attach.c:188:12:validate_vid_hdr.isra.0	24	static
-attach.c:320:5:ubi_compare_lebs	56	static
-attach.c:445:5:ubi_add_to_av	80	static
-attach.c:601:25:ubi_find_av	0	static
-attach.c:627:6:ubi_remove_av	24	static
-attach.c:705:22:ubi_early_get_peb	48	static
-attach.c:1397:5:ubi_attach	88	static

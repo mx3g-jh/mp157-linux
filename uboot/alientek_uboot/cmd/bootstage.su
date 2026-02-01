@@ -1,3 +1,0 @@
-bootstage.c:69:12:do_boostage	24	static
-bootstage.c:37:12:do_bootstage_stash	24	static
-bootstage.c:8:12:do_bootstage_report	8	static
