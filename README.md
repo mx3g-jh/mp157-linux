@@ -34,10 +34,22 @@ mp157-linux/
 │   └── stm32_linux-5.4.31/       # STM32 官方 Linux 内核 5.4.31
 │       ├── stm32mp157d_atk.sh     # STM32MP157 ATK 构建脚本
 │       ├── Makefile               # Linux 内核主 Makefile
-│       ├── .config                # 内核配置文件
+│       ├── .config                # 内核配置文件 (6312行)
 │       ├── arch/                  # 架构相关代码
+│       │   └── arm/
+│       │       ├── boot/          # 引导相关
+│       │       │   ├── dts/       # 设备树源文件 (*.dts, *.dtsi)
+│       │       │   │   ├── stm32mp157d-atk.dts     # 正点原子开发板设备树
+│       │       │   │   ├── stm32mp157d-atk.dtsi    # 正点原子板级配置
+│       │       │   │   └── stm32mp157*.dtsi        # STM32 官方设备树
+│       │       │   ├── Makefile
+│       │       │   └── uImage    # 内核镜像 (构建后生成)
+│       │       └── configs/       # ARM 配置
+│       │           ├── stm32mp1_atk_defconfig  # ATK 板默认配置
+│       │           └── stm32_defconfig
 │       ├── drivers/              # 设备驱动
 │       ├── fs/                   # 文件系统
+│       ├── net/                  # 网络驱动 (含 motorcomm PHY 支持)
 │       └── ...                   # Linux 内核完整源码
 ├── tools/
 │   ├── stm32wrapper4dbg-master/   # STM32 调试包装工具
@@ -428,11 +440,29 @@ STM32_Programmer_CLI -c port=usb1 -d build/u-boot.stm32 0x03 -v
 
 ### 设备树支持
 
-- `stm32mp157a-dk1` - STM32MP157A-DK1 开发板
-- `stm32mp157d-dk1` - STM32MP157D-DK1 开发板
-- `stm32mp157c-dk2` - STM32MP157C-DK2 开发板
-- `stm32mp157f-dk2` - STM32MP157F-DK2 开发板
-- `stm32mp157d-atk` - 正点原子 STM32MP157 开发板
+| 设备树文件 | 描述 | 位置 |
+|-----------|------|------|
+| `stm32mp157a-dk1` | STM32MP157A-DK1 开发板 | 官方 |
+| `stm32mp157d-dk1` | STM32MP157D-DK1 开发板 | 官方 |
+| `stm32mp157c-dk2` | STM32MP157C-DK2 开发板 | 官方 |
+| `stm32mp157f-dk2` | STM32MP157F-DK2 开发板 | 官方 |
+| `stm32mp157d-atk` | 正点原子 STM32MP157 开发板 | 定制 |
+
+#### 正点原子设备树
+
+`stm32mp157d-atk` 设备树文件：
+
+- `arch/arm/boot/dts/stm32mp157d-atk.dts` - 设备树源文件 (主文件)
+- `arch/arm/boot/dts/stm32mp157d-atk.dtsi` - 板级配置文件 (包含外设配置)
+- `arch/arm/boot/dts/stm32mp157d-atk.dtb` - 编译后设备树二进制文件
+
+**主要配置**：
+- 串口: UART4 (115200n8)
+- 以太网: RGMII PHY (支持 1000Mbps)
+- SD 卡: SDMMC1 (4-bit, 负边沿)
+- eMMC: SDMMC2 (8-bit)
+- GPU: 启用 (保留 8MB 内存)
+- OP-TEE: 启用 (保留 32MB 内存)
 
 ## 🔍 调试支持
 
@@ -535,6 +565,15 @@ build/
 ### ELF 文件 (调试用)
 - `tf-a-bl2-<config>.elf` - BL2 阶段 ELF 文件
 - `tf-a-bl32-<config>.elf` - BL32 阶段 ELF 文件
+
+### Linux 源码构建产物
+
+| 文件 | 描述 | 位置 |
+|-----|------|------|
+| `uImage` | Linux 内核镜像 | `linux/*/arch/arm/boot/uImage` |
+| `stm32mp157d-atk.dtb` | 设备树二进制 | `linux/*/arch/arm/boot/dts/` |
+| `System.map` | 内核符号表 | `linux/*/System.map` |
+| `vmlinux` | 未压缩内核 (ELF) | `linux/*/vmlinux` |
 
 ## ⚙️ 配置选项
 
