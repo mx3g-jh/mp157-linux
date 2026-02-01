@@ -46,6 +46,8 @@ scripts/kconfig/conf
 scripts/kconfig/mconf
 scripts/kconfig/nconf
 scripts/kconfig/qconf
+scripts/kconfig/zconf.tab.c
+scripts/kconfig/zconf.lex.c
 
 # Generated lexer/parser files
 scripts/dtc/dtc-lexer.lex.c
