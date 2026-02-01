@@ -11,6 +11,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOOLS_DIR="${SCRIPT_DIR}/tools/stm32wrapper4dbg-master"
 TF_A_DIR="${SCRIPT_DIR}/tf-a/alientek_tf-a"
 UBOOT_DIR="${SCRIPT_DIR}/uboot/alientek_uboot"
+BUILDROOT_DIR="${SCRIPT_DIR}/rootfs/buildroot/buildroot-2025.11.1"
 LINUX_DIRS=(
     "${SCRIPT_DIR}/linux/alientek_linux:Alientek Linux"
     "${SCRIPT_DIR}/linux/stm32_linux-5.4.31:STM32 Official Linux"
@@ -213,6 +214,36 @@ select_linux_dir() {
     fi
 }
 
+# Function to build BuildRoot rootfs
+build_rootfs() {
+    print_component "BuildRoot RootFS (rootfs/buildroot/buildroot-2025.11.1)"
+
+    if ! prompt_user "BuildRoot RootFS" "构建"; then
+        print_info "跳过 BuildRoot 构建"
+        return 0
+    fi
+
+    if [ ! -d "$BUILDROOT_DIR" ]; then
+        print_error "BuildRoot directory not found: $BUILDROOT_DIR"
+        return 1
+    fi
+
+    # Check for build script
+    if [ -f "${BUILDROOT_DIR}/build.sh" ]; then
+        print_step "使用 build.sh 构建..."
+        cd "$BUILDROOT_DIR"
+        ./build.sh -c stm32mp1_atk_defconfig -j${JOBS}
+    else
+        print_step "直接使用 make 构建..."
+        cd "$BUILDROOT_DIR"
+        make stm32mp1_atk_defconfig
+        make -j${JOBS}
+    fi
+
+    print_info "BuildRoot 构建完成!"
+    return 0
+}
+
 # Function to build Linux kernel
 build_linux() {
     print_component "Linux Kernel"
@@ -330,6 +361,7 @@ build_all() {
     build_tf_a
     build_uboot
     build_linux
+    build_rootfs
 
     print_info "Full build process completed!"
 }
@@ -341,30 +373,33 @@ select_copy_types() {
     echo "  1) TF-A 固件 (tf-a-stm32mp157d-atk-*.stm32)"
     echo "  2) U-Boot (u-boot.stm32)"
     echo "  3) Linux 内核 (uImage, stm32mp157d-atk.dtb)"
-    echo "  4) Flash 布局 (*.tsv)"
-    echo "  5) 调试工具 (stm32wrapper4dbg)"
-    echo "  6) 全部选择"
-    echo "  7) 全部跳过"
+    echo "  4) RootFS (rootfs.ext4)"
+    echo "  5) Flash 布局 (*.tsv)"
+    echo "  6) 调试工具 (stm32wrapper4dbg)"
+    echo "  7) 全部选择"
+    echo "  8) 全部跳过"
     echo
-    print_question "请选择要拷贝的类型 [如: 1 3 4 或 6 全部]: "
+    print_question "请选择要拷贝的类型 [如: 1 3 4 或 7 全部]: "
     read -r choice
 
     # Reset default values
     COPY_TF_A=false
     COPY_UBOOT=false
     COPY_LINUX=false
+    COPY_ROOTFS=false
     COPY_TSV=false
     COPY_TOOLS=false
 
-    if [ "$choice" = "6" ]; then
+    if [ "$choice" = "7" ]; then
         COPY_TF_A=true
         COPY_UBOOT=true
         COPY_LINUX=true
+        COPY_ROOTFS=true
         COPY_TSV=true
         COPY_TOOLS=true
         print_info "将拷贝所有类型"
         return 0
-    elif [ "$choice" = "7" ]; then
+    elif [ "$choice" = "8" ]; then
         print_info "跳过文件拷贝"
         return 0
     fi
@@ -375,12 +410,13 @@ select_copy_types() {
             1) COPY_TF_A=true ;;
             2) COPY_UBOOT=true ;;
             3) COPY_LINUX=true ;;
-            4) COPY_TSV=true ;;
-            5) COPY_TOOLS=true ;;
+            4) COPY_ROOTFS=true ;;
+            5) COPY_TSV=true ;;
+            6) COPY_TOOLS=true ;;
         esac
     done
 
-    print_info "选择完成: TF-A=$COPY_TF_A, U-Boot=$COPY_UBOOT, Linux=$COPY_LINUX, TSV=$COPY_TSV, Tools=$COPY_TOOLS"
+    print_info "选择完成: TF-A=$COPY_TF_A, U-Boot=$COPY_UBOOT, Linux=$COPY_LINUX, RootFS=$COPY_ROOTFS, TSV=$COPY_TSV, Tools=$COPY_TOOLS"
     return 0
 }
 
@@ -396,6 +432,7 @@ collect_outputs() {
         COPY_TF_A=true
         COPY_UBOOT=true
         COPY_LINUX=true
+        COPY_ROOTFS=true
         COPY_TSV=true
         COPY_TOOLS=true
     fi
@@ -479,6 +516,29 @@ collect_outputs() {
         print_info "跳过 Linux 文件拷贝"
     fi
 
+    # === RootFS Files ===
+    if [ "$COPY_ROOTFS" = "true" ]; then
+        if [ -d "${BUILDROOT_DIR}/output/images" ]; then
+            print_component "RootFS Files (from $BUILDROOT_DIR)"
+            # Copy rootfs.ext2 and rename to rootfs.ext4
+            if [ -f "${BUILDROOT_DIR}/output/images/rootfs.ext2" ]; then
+                cp "${BUILDROOT_DIR}/output/images/rootfs.ext2" "$BUILD_OUTPUT_DIR/rootfs.ext4"
+                print_info "Copied rootfs.ext2 -> rootfs.ext4"
+            else
+                print_warning "rootfs.ext2 not found"
+            fi
+            # Copy rootfs.tar
+            if [ -f "${BUILDROOT_DIR}/output/images/rootfs.tar" ]; then
+                cp "${BUILDROOT_DIR}/output/images/rootfs.tar" "$BUILD_OUTPUT_DIR/"
+                print_info "Copied rootfs.tar"
+            fi
+        else
+            print_warning "BuildRoot output directory not found: $BUILDROOT_DIR/output/images"
+        fi
+    else
+        print_info "跳过 RootFS 文件拷贝"
+    fi
+
     # === Flash Layout TSV Files ===
     if [ "$COPY_TSV" = "true" ]; then
         FLASHLAYOUT_DIR="${SCRIPT_DIR}/tools/flashlayout"
@@ -520,10 +580,11 @@ usage() {
     echo "Usage: $0 [OPTIONS]"
     echo ""
     echo "Options:"
-    echo "  -a, --all       Build all components (tools + TF-A + U-Boot + Linux)"
+    echo "  -a, --all       Build all components (tools + TF-A + U-Boot + Linux + RootFS)"
     echo "  -c, --clean     Clean all build artifacts (interactive)"
     echo "  -b, --build     Build all components (same as -a)"
     echo "  -l, --linux     Build only Linux kernel"
+    echo "  -r, --rootfs    Build only BuildRoot rootfs"
     echo "  -m, --menu      Interactive menu mode (default)"
     echo "  -j, --jobs N    Number of parallel jobs (default: 20)"
     echo "  -h, --help      Show this help message"
@@ -535,6 +596,7 @@ usage() {
     echo "  4. Linux Kernel (interactive selection)"
     echo "      - linux/alientek_linux"
     echo "      - linux/stm32_linux-5.4.31"
+    echo "  5. RootFS (rootfs/buildroot/buildroot-2025.11.1)"
     echo ""
     echo "Examples:"
     echo "  $0 -a           # Build all components with prompts"
@@ -561,6 +623,7 @@ BUILD_TOOLS=false
 BUILD_TF_A=false
 BUILD_UBOOT=false
 BUILD_LINUX=false
+BUILD_ROOTFS=false
 CLEAN=false
 COLLECT=false
 
@@ -577,6 +640,7 @@ while [[ $# -gt 0 ]]; do
             BUILD_TF_A=true
             BUILD_UBOOT=true
             BUILD_LINUX=true
+            BUILD_ROOTFS=true
             shift
             ;;
         -c|--clean)
@@ -588,10 +652,15 @@ while [[ $# -gt 0 ]]; do
             BUILD_TF_A=true
             BUILD_UBOOT=true
             BUILD_LINUX=true
+            BUILD_ROOTFS=true
             shift
             ;;
         -l|--linux)
             BUILD_LINUX=true
+            shift
+            ;;
+        -r|--rootfs)
+            BUILD_ROOTFS=true
             shift
             ;;
         -m|--menu)
@@ -637,13 +706,14 @@ if [[ "$CLEAN" == "true" ]]; then
     exit 0
 fi
 
-if [[ "$BUILD_TOOLS" == "true" && "$BUILD_TF_A" == "true" && "$BUILD_UBOOT" == "true" && "$BUILD_LINUX" == "true" ]]; then
+if [[ "$BUILD_TOOLS" == "true" && "$BUILD_TF_A" == "true" && "$BUILD_UBOOT" == "true" && "$BUILD_LINUX" == "true" && "$BUILD_ROOTFS" == "true" ]]; then
     # Full build mode - build all components in order
-    print_info "Starting full build process (tools + TF-A + U-Boot + Linux)..."
+    print_info "Starting full build process (tools + TF-A + U-Boot + Linux + RootFS)..."
     build_tools
     build_tf_a
     build_uboot
     build_linux
+    build_rootfs
     collect_outputs
 
     # BootFS packing
@@ -677,6 +747,9 @@ elif [[ "$BUILD_UBOOT" == "true" ]]; then
     collect_outputs
 elif [[ "$BUILD_LINUX" == "true" ]]; then
     build_linux
+    collect_outputs
+elif [[ "$BUILD_ROOTFS" == "true" ]]; then
+    build_rootfs
     collect_outputs
 else
     # Default interactive mode
