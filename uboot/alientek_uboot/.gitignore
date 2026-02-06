@@ -1,94 +1,97 @@
-# U-Boot Build Artifacts
-u-boot
-u-boot.bin
-u-boot.lds
-u-boot.map
-u-boot.srec
-u-boot.sym
-u-boot.dtb
-u-boot-dtb.bin
-u-boot-nodtb.bin
-u-boot.stm32
-u-boot.stm32.log
-u-boot.cfg
-u-boot.cfg.configs
-
-# Device tree files
-*.dtb
-.dtb.cmd
-
-# Kbuild command files (*.cmd) and compilation unit files (*.su)
-*.cmd
-*.su
-
-# Configuration files
-.config
-.config.old
-include/config/
-include/generated/
-include/autoconf.mk
-include/autoconf.mk.dep
-
-# Build directories
-arch/*/lib/asm-offsets.s
-lib/asm-offsets.s
-
-# Temporary files
-*.tmp
-*.tmp.*
-.tmp_*
-.tmp
-.tmp_quiet_recordmcount
-
-# Scripts and tools
-scripts/dtc/dtc
-scripts/kconfig/conf
-scripts/kconfig/mconf
-scripts/kconfig/nconf
-scripts/kconfig/qconf
-scripts/kconfig/zconf.tab.c
-scripts/kconfig/zconf.lex.c
-
-# Generated lexer/parser files
-scripts/dtc/dtc-lexer.lex.c
-scripts/dtc/dtc-parser.tab.c
-scripts/dtc/dtc-parser.tab.h
-
-# Object files
-*.o
+#
+# NOTE! Don't add files that are generated in specific
+# subdirectories here. Add them in the ".gitignore" file
+# in that subdirectory instead.
+#
+# Normal rules (sorted alphabetically)
+#
+.*
 *.a
-*.so
-*.ko
-
-# Dependency files
-*.d
-*.dep
-
-# Backup files
-*~
-*.bak
-*.orig
-*.rej
-
-# OS generated files
-.DS_Store
-.DS_Store?
-._*
-.Spotlight-V100
-.Trashes
-ehthumbs.db
-Thumbs.db
-
-# IDE files
-.vscode/
-.idea/
+*.asn1.[ch]
+*.bin
+*.cfgout
+*.dtb
+*.dtbo
+*.dtb.S
+*.elf
+*.exe
+*.gcda
+*.gcno
+*.i
+*.img
+*.lex.c
+*.lst
+*.mod.c
+*.o
+*.o.*
+*.order
+*.patch
+*.s
+*.su
 *.swp
-*.swo
+*.tab.[ch]
+
+# Build tree
+/build-*
+
+#
+# Top-level generic files
+#
+fit-dtb.blob*
+/MLO*
+/SPL*
+/System.map
+/u-boot*
+/boards.cfg
+/*.log
+
+#
+# git files that we don't want to ignore even it they are dot-files
+#
+!.gitignore
+!.mailmap
+
+#
+# Generated files
+#
+/spl/
+/tpl/
+/defconfig
+
+#
+# Generated include files
+#
+/include/config/
+/include/generated/
+
+# stgit generated dirs
+patches-*
+.stgit-edit.txt
+
+# quilt's files
+patches
+series
+
+# gdb files
+.gdb_history
+
+# cscope files
+cscope.*
+
+# tags files
+/tags
+/ctags
+/etags
+
+# gnu global files
+GPATH
+GRTAGS
+GSYMS
+GTAGS
+
+*.orig
 *~
+\#*#
 
-# Build logs
-*.log
-build.log
-
-# Custom build files
-Makefile.build
+/oe-*
+bitbake-cookerdaemon.log
