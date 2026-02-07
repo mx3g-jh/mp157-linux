@@ -28,6 +28,14 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_DIR="$SCRIPT_DIR/build"
 WORK_DIR="$BUILD_DIR/bootfs"
 
+# 如果传入的是相对路径，则把 UIMAGE 和 DTB 转换为基于脚本目录的绝对路径
+if [[ "$UIMAGE" != /* ]]; then
+    UIMAGE="$SCRIPT_DIR/$UIMAGE"
+fi
+if [[ "$DTB" != /* ]]; then
+    DTB="$SCRIPT_DIR/$DTB"
+fi
+
 # 检查源文件
 if [ ! -f "$UIMAGE" ]; then
     echo "Error: uImage not found: $UIMAGE"

@@ -779,7 +779,13 @@ if [[ "$BUILD_TOOLS" == "true" && "$BUILD_TF_A" == "true" && "$BUILD_UBOOT" == "
         UIMAGE="$BUILD_OUTPUT_DIR/uImage"
         DTB="$BUILD_OUTPUT_DIR/stm32mp157d-atk.dtb"
         if [ -f "$UIMAGE" ] && [ -f "$DTB" ]; then
-            bash /home/mx3g/work_space/MPU/STM32MP157/MP157/linux/mp157/create_bootfs.sh -u "$UIMAGE" -d "$DTB"
+            # Use the create_bootfs.sh located in this repository if available
+            CREATE_BOOTFS="$SCRIPT_DIR/create_bootfs.sh"
+            if [ -f "$CREATE_BOOTFS" ]; then
+                bash "$CREATE_BOOTFS" -u "$UIMAGE" -d "$DTB"
+            else
+                print_warning "create_bootfs.sh not found at: $CREATE_BOOTFS, skipping bootfs creation"
+            fi
         else
             print_warning "uImage or dtb not found, skipping bootfs creation"
         fi

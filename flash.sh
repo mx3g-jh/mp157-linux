@@ -73,6 +73,27 @@ done
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_DIR="${SCRIPT_DIR}/build"
 
+# Resolve STM32_Programmer_CLI tool:
+# Priority: environment variable `STM32_CLI` (full path) -> available in PATH -> default bundled path under repo tools/
+command_exists() { command -v "$1" >/dev/null 2>&1; }
+
+DEFAULT_USER_CLI="/Users/mx3g/work_space/STM32CubeProgrammer/STM32CubeProgrammer.app/Contents/Resources/bin/STM32_Programmer_CLI"
+DEFAULT_STM32_CLI="${SCRIPT_DIR}/tools/STM32_Programmer_CLI"
+if [ -n "${STM32_CLI:-}" ] && [ -x "${STM32_CLI}" ]; then
+    STM32_CLI_CMD="${STM32_CLI}"
+elif command_exists STM32_Programmer_CLI; then
+    STM32_CLI_CMD="STM32_Programmer_CLI"
+elif [ -x "${DEFAULT_USER_CLI}" ]; then
+    STM32_CLI_CMD="${DEFAULT_USER_CLI}"
+elif [ -x "${DEFAULT_STM32_CLI}" ]; then
+    STM32_CLI_CMD="${DEFAULT_STM32_CLI}"
+else
+    echo "错误: 未找到 STM32_Programmer_CLI 工具。"
+    echo "请安装该工具或设置环境变量 STM32_CLI 指向可执行文件。"
+    echo "尝试的默认位置: $DEFAULT_USER_CLI 或 $DEFAULT_STM32_CLI"
+    exit 1
+fi
+
 echo "STM32MP157 烧录脚本"
 echo "=================================="
 
@@ -81,7 +102,7 @@ echo "步骤1: 检查USB设备连接"
 echo "执行命令: STM32_Programmer_CLI -l usb"
 echo
 
-STM32_Programmer_CLI -l usb 2>/dev/null
+"$STM32_CLI_CMD" -l usb 2>/dev/null
 
 echo
 echo "=================================="
@@ -146,7 +167,7 @@ fi
 echo
 
 # 检查设备连接状态
-if ! STM32_Programmer_CLI -l usb 2>/dev/null | grep -q "Total number of available STM32 device"; then
+if ! "$STM32_CLI_CMD" -l usb 2>/dev/null | grep -q "Total number of available STM32 device"; then
     echo
     echo "警告: 无法检测USB设备，请确认:"
     echo "- 开发板已连接到电脑"
@@ -171,7 +192,7 @@ echo
 echo "开始执行烧录命令..."
 echo "=================================="
 
-STM32_Programmer_CLI -c port="$USB_PORT" -w "$FLASH_LAYOUT_PATH"
+"$STM32_CLI_CMD" -c port="$USB_PORT" -w "$FLASH_LAYOUT_PATH"
 
 BURN_RESULT=$?
 
