@@ -33,4 +33,4 @@ _build/
 *.dll
 
 # CMake 生成的脚本
-generate_wrapper_inc.cmake
+!generate_wrapper_inc.cmake

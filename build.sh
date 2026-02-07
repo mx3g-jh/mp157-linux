@@ -195,14 +195,38 @@ select_linux_dir() {
         fi
     done
 
+    # If running in non-interactive mode (full build confirmed), auto-select option 2 when available
+    if [ "$NON_INTERACTIVE" = "true" ]; then
+        if [ "${#dirs[@]}" -ge 2 ]; then
+            LINUX_DIR="${dirs[1]}"
+            print_info "非交互模式：默认选择: ${options[1]}"
+            return 0
+        elif [ "${#dirs[@]}" -ge 1 ]; then
+            LINUX_DIR="${dirs[0]}"
+            print_info "非交互模式：默认选择: ${options[0]}"
+            return 0
+        else
+            print_warning "没有找到可用的 Linux 目录"
+            return 1
+        fi
+    fi
+
     if [ $count -eq 1 ]; then
         print_warning "没有找到可用的 Linux 目录"
         return 1
     fi
 
     echo
-    print_question "请选择 Linux 版本 [1-$((count-1))]: "
+    print_question "请选择 Linux 版本 [1-$((count-1))] (默认 2): "
     read -r choice
+    # If user just presses Enter, default to option 2 when available
+    if [ -z "$choice" ]; then
+        if [ $((count-1)) -ge 2 ]; then
+            choice=2
+        else
+            choice=1
+        fi
+    fi
 
     if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -lt "$count" ]; then
         LINUX_DIR="${dirs[$((choice-1))]}"
@@ -266,15 +290,18 @@ build_linux() {
     print_step "Building Linux kernel..."
     cd "$LINUX_DIR"
 
-    # Use the build script if available
-    if [ -f "./stm32mp157d_atk.sh" ]; then
+    # Use the build script if available. In non-interactive (full build) mode,
+    # avoid any interactive kernel configuration by using defconfig + olddefconfig
+    if [ -f "./stm32mp157d_atk.sh" ] && [ "$NON_INTERACTIVE" != "true" ]; then
         print_info "Using Linux build script..."
         chmod +x ./stm32mp157d_atk.sh
         ./stm32mp157d_atk.sh
     else
-        print_info "Using manual Linux build..."
+        print_info "Using manual non-interactive Linux build..."
         make ARCH=arm CROSS_COMPILE=arm-none-linux-gnueabihf- distclean
         make ARCH=arm CROSS_COMPILE=arm-none-linux-gnueabihf- stm32mp1_atk_defconfig
+        # olddefconfig accepts the default answer for any new options (no prompts)
+        make ARCH=arm CROSS_COMPILE=arm-none-linux-gnueabihf- olddefconfig
         make ARCH=arm CROSS_COMPILE=arm-none-linux-gnueabihf- uImage dtbs LOADADDR=0XC2000040 -j${JOBS}
     fi
 
@@ -682,6 +709,7 @@ BUILD_LINUX=false
 BUILD_ROOTFS=false
 CLEAN=false
 COLLECT=false
+PROMPT_ALL_ON_BUILD=false
 
 # If no arguments provided, show usage
 if [ $# -eq 0 ]; then
@@ -709,6 +737,7 @@ while [[ $# -gt 0 ]]; do
             BUILD_UBOOT=true
             BUILD_LINUX=true
             BUILD_ROOTFS=true
+            PROMPT_ALL_ON_BUILD=true
             shift
             ;;
         -l|--linux)
@@ -760,6 +789,37 @@ done
 if [[ "$CLEAN" == "true" ]]; then
     clean_all
     exit 0
+fi
+
+# If -b was used, ask once whether to proceed with full build+collect;
+# if confirmed set NON_INTERACTIVE so subsequent per-component prompts are skipped.
+if [ "$PROMPT_ALL_ON_BUILD" = "true" ]; then
+    print_question "是否要全部构建并拷贝打包? [Y/n]"
+    read -r _response
+    case $_response in
+        [Nn][Oo]|[Nn])
+            print_info "取消全部构建，切换为逐个组件询问"
+            PROMPT_ALL_ON_BUILD=false
+            ;;
+        *)
+            NON_INTERACTIVE=true
+            # 请求一次 sudo 凭据并启动 keep-alive，确保后续 sudo 调用在超时前不再提示密码
+            if command_exists sudo; then
+                print_info "请求 sudo 凭据以便非交互式构建（只询问一次）..."
+                if sudo -v; then
+                    # 后台保持 sudo 会话有效，每 60 秒刷新一次时间戳
+                    ( while true; do sudo -n true; sleep 60; done ) &
+                    SUDO_KEEPALIVE_PID=$!
+                    # 确保退出时清理后台进程
+                    trap 'kill "$SUDO_KEEPALIVE_PID" 2>/dev/null || true' EXIT
+                else
+                    print_warning "sudo 验证失败；后续受限操作仍可能提示密码或失败。"
+                fi
+            else
+                print_warning "系统中未检测到 sudo，受限操作可能需要以 root 运行。"
+            fi
+            ;;
+    esac
 fi
 
 if [[ "$BUILD_TOOLS" == "true" && "$BUILD_TF_A" == "true" && "$BUILD_UBOOT" == "true" && "$BUILD_LINUX" == "true" && "$BUILD_ROOTFS" == "true" ]]; then
