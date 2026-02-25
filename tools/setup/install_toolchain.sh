@@ -51,6 +51,8 @@ fi
 echo -e "${GREEN}依赖检查完成${NC}"
 echo ""
 
+sudo apt-get install device-tree-compiler
+
 # 创建安装目录
 echo -e "${YELLOW}[2/5] 创建安装目录...${NC}"
 mkdir -p "$INSTALL_DIR"
