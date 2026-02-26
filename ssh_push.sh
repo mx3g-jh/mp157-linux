@@ -3,8 +3,8 @@ set -euo pipefail
 
 # 默认参数
 SRC_DIR="build"
-TARGET="mx3g@192.168.64.1"
-REMOTE_DIR="/Users/mx3g/work_space/share_space/build"
+TARGET="mx3g@192.168.31.150"
+REMOTE_DIR="/Users/mx3g/work_space/share_space/stm_build"
 PORT=""
 ASSUME_YES=false
 
@@ -13,7 +13,7 @@ usage() {
 Usage: $0 -t user@host [-s src_dir] [-d remote_dir] [-p port] [-y]
   -t  target (user@host) e.g. mx3g@192.168.64.1
   -s  local source directory to copy (default: build)
-  -d  remote destination path (default: /Users/mx3g/work_space/share_space/build)
+  -d  remote destination path (default: /Users/mx3g/work_space/share_space/stm_build)
   -p  ssh port (optional)
   -y  assume yes (no interactive prompt)
 EOF
