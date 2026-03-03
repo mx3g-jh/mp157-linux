@@ -28,3 +28,5 @@ Thumbs.db
 *.elf
 *.bin
 *.map
+
+tools/setup/gcc-arm-9.2-2019.12-x86_64-arm-none-linux-gnueabihf.tar.xz

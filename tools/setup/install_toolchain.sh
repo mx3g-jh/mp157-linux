@@ -22,19 +22,17 @@ echo -e "${GREEN}STM32MP157 工具链安装脚本${NC}"
 echo -e "${GREEN}========================================${NC}"
 echo ""
 
-# 检查工具链是否已存在于环境中
+TOOLCHAIN_EXISTS=0
+
+# 检查工具链是否已存在于环境中（只用于决定是否需要安装工具链本身）
 echo -e "${YELLOW}检查工具链是否已在环境中存在...${NC}"
 if command -v arm-none-linux-gnueabihf-gcc &> /dev/null; then
-    echo -e "${GREEN}✓ 工具链已在环境中存在${NC}"
-    arm-none-linux-gnueabihf-gcc --version
-    echo ""
-    echo -e "${GREEN}========================================${NC}"
-    echo -e "${GREEN}无需安装，工具链已存在！${NC}"
-    echo -e "${GREEN}========================================${NC}"
-    exit 0
+    echo -e "${GREEN}✓ 工具链已在环境中存在，将跳过工具链安装步骤${NC}"
+    arm-none-linux-gnueabihf-gcc --version || true
+    TOOLCHAIN_EXISTS=1
+else
+    echo -e "${YELLOW}未检测到工具链，将执行工具链安装步骤${NC}"
 fi
-
-echo -e "${YELLOW}工具链不存在，开始安装流程...${NC}"
 echo ""
 
 # 检查依赖
@@ -51,7 +49,39 @@ fi
 echo -e "${GREEN}依赖检查完成${NC}"
 echo ""
 
-sudo apt-get install device-tree-compiler
+# 安装其他必要的包，避免重复安装并统一使用 apt-get
+additional_pkgs=(
+    flex
+    bison
+    device-tree-compiler
+    chrpath
+    diffstat
+    gawk
+    lz4
+    u-boot-tools
+    libssl-dev
+)
+
+echo -e "${YELLOW}[1/5] 安装其余依赖包...${NC}"
+for pkg in "${additional_pkgs[@]}"; do
+    if dpkg -l | grep -q "^ii.*${pkg}"; then
+        echo -e "${GREEN}✓ ${pkg} 已安装${NC}"
+    else
+        echo -e "${YELLOW}正在安装 ${pkg}...${NC}"
+        sudo apt-get install -y "$pkg"
+    fi
+done
+
+echo -e "${GREEN}所有依赖包安装完成${NC}"
+
+# 如果工具链已经存在，则到这里为止只做“安装包”的事情，不再安装工具链
+if [ "$TOOLCHAIN_EXISTS" -eq 1 ]; then
+    echo ""
+    echo -e "${GREEN}========================================${NC}"
+    echo -e "${GREEN}本次仅完成依赖包检查/安装，已检测到现有工具链，跳过工具链安装${NC}"
+    echo -e "${GREEN}========================================${NC}"
+    exit 0
+fi
 
 # 创建安装目录
 echo -e "${YELLOW}[2/5] 创建安装目录...${NC}"
@@ -132,81 +162,6 @@ if grep -q "GCC/$TOOLCHAIN_NAME/bin" ~/.bashrc 2>/dev/null; then
     else
         echo "保持现有环境变量配置"
     fi
-else
-    # 添加环境变量
-    echo "" >> ~/.bashrc
-    echo "# STM32MP157 工具链环境变量" >> ~/.bashrc
-    echo "$ENV_LINE" >> ~/.bashrc
-    echo -e "${GREEN}环境变量已添加到 ~/.bashrc${NC}"
-fi
-
-# 临时设置当前会话的环境变量
-export PATH="$TOOLCHAIN_BIN:$PATH"
-echo ""
-
-# 检查工具链是否已存在
-echo -e "${YELLOW}检查工具链是否已在环境中存在...${NC}"
-if command -v arm-none-linux-gnueabihf-gcc &> /dev/null; then
-    echo -e "${GREEN}✓ 工具链已在环境中存在${NC}"
-    arm-none-linux-gnueabihf-gcc --version
-    echo ""
-    echo -e "${GREEN}========================================${NC}"
-    echo -e "${GREEN}无需安装，工具链已存在！${NC}"
-    echo -e "${GREEN}========================================${NC}"
-    exit 0
-fi
-
-echo -e "${YELLOW}工具链不存在，开始安装流程...${NC}"
-echo ""
-
-# 检查依赖
-echo -e "${YELLOW}[1/5] 检查依赖包...${NC}"
-if ! dpkg -l | grep -q "^ii.*lsb-core"; then
-    echo -e "${YELLOW}正在安装 lsb-core...${NC}"
-    sudo apt-get install -y lsb-core
-fi
-
-if ! dpkg -l | grep -q "^ii.*lib32stdc++6"; then
-    echo -e "${YELLOW}正在安装 lib32stdc++6...${NC}"
-    sudo apt-get install -y lib32stdc++6
-fi
-echo -e "${GREEN}依赖检查完成${NC}"
-echo ""
-
-# 创建安装目录
-echo -e "${YELLOW}[2/5] 创建安装目录...${NC}"
-mkdir -p "$INSTALL_DIR"
-echo -e "${GREEN}安装目录: $INSTALL_DIR${NC}"
-echo ""
-
-# 下载工具链
-echo -e "${YELLOW}[3/5] 下载工具链...${NC}"
-echo "正在下载工具链..."
-wget -O "$TAR_FILE" "$TOOLCHAIN_URL" || {
-    echo -e "${RED}下载失败！${NC}"
-    exit 1
-}
-echo -e "${GREEN}下载完成${NC}"
-echo ""
-
-# 解压工具链
-echo -e "${YELLOW}[4/5] 解压工具链...${NC}"
-echo "正在解压..."
-tar -xf "$TAR_FILE" -C "$INSTALL_DIR" || {
-    echo -e "${RED}解压失败！${NC}"
-    exit 1
-}
-echo -e "${GREEN}解压完成${NC}"
-echo ""
-
-# 配置环境变量
-echo -e "${YELLOW}[5/5] 配置环境变量...${NC}"
-TOOLCHAIN_BIN="$INSTALL_DIR/$TOOLCHAIN_NAME/bin"
-ENV_LINE="export PATH=\$HOME/GCC/$TOOLCHAIN_NAME/bin:\$PATH"
-
-# 检查是否已存在
-if grep -q "GCC/$TOOLCHAIN_NAME/bin" ~/.bashrc 2>/dev/null; then
-    echo -e "${YELLOW}环境变量已存在于 ~/.bashrc${NC}"
 else
     # 添加环境变量
     echo "" >> ~/.bashrc
