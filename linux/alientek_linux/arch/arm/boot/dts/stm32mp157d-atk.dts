@@ -26,7 +26,7 @@
 	};
 
 	chosen {
-		stdout-path = "serial0:115200n8";
+		stdout-path = "serial0:460800n8";
 	};
 
 	reserved-memory {
